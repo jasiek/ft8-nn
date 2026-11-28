@@ -1,8 +1,10 @@
 # Running experiments on the Mac mini
 
-The decoder benchmarks are CPU-bound (about 80% of a slot is NumPy/BP/OSD, only the NN could use a GPU), so a second
-idle Mac roughly doubles experiment throughput. The main machine is an M1 Pro (8P+2E, 16 GB); the mini is a
-Mac mini (2024), M4 (4P+6E) or M4 Pro (8–10P+4E). Folder layout is the same on both machines:
+The decoder benchmarks are CPU-bound across multi-process slot workers (after candidate reuse, `BP_STOP`, and Tier-2
+gating, `SoftDemod` neural inference is the largest single share of slot CPU — accelerated on macOS via Apple
+`Accelerate` AMX in `c/src/nn_accel.c` and via ONNX Runtime + `screener.onnx` elsewhere), so a second idle Mac
+roughly doubles experiment throughput. Day-to-day runs use two Mac minis: an **8-core Apple M1 (4P+4E)** and a **Mac
+mini M4 (4P+6E)** (`ssh mini`, ~1.8× faster; an M1 Pro 8P+2E was also used in earlier runs). Folder layout:
 
 ```
 ~/tmp/ft8-nn                              this repo
@@ -48,42 +50,42 @@ Mac mini (2024), M4 (4P+6E) or M4 Pro (8–10P+4E). Folder layout is the same on
    ```
    This copies the working tree **including uncommitted changes** (no git push needed), the model in `runs/`,
    `data/`, the unpacked data submodules in `datasets/`, and the Claude Code memory for this project
-   (`~/.claude/projects/<path>/memory/`). Then it runs `uv sync` and `make -C c` on the mini.
+   (`~/.claude/projects/<path>/memory/`). Then it runs `uv sync`, `tools/get_onnxruntime.sh`, and `make -C c` on the mini.
 6. Smoke test (C library + ONNX model):
    ```sh
-   tools/mini.sh run './c/build/ft8nn_cli models/v3/ft8nn.onnx $(ls datasets/ft8-validation-set/recordings/02_40m_kiwisdr-k1ra-us-8073/slots/*.wav | sed -n 6p) | head -5'
+   tools/mini.sh run './c/build/ft8nn_cli models/v4/ft8nn.onnx $(ls datasets/ft8-validation-set/runs/r07/00_40m_*/slots/*.wav | sed -n 6p) | head -5'
    ```
-7. Check that both machines decode identically before trusting any A/B from the mini: decode one receiver there
-   with the current default tag and diff against this machine's file:
+7. Check that both machines decode identically before trusting any A/B from the mini: run `sets/small.txt` (or one
+   station) there with `models/v4` and diff against this machine's output:
    ```sh
-   tools/mini.sh run 'uv run python bench/run_real.py datasets/ft8-validation-set/run2/recordings --stations 07 --model models/v3/model.pt --also-classical --tag mini_check --workers 6 --out data/val/run2'
+   tools/mini.sh run 'python3 tools/run_set.py --set small --decoder ft8nn --tag mini_check --workers 6 --verify'
    tools/mini.sh pull
-   diff <(cut -f1-5 data/val/run2/07_12m_203-129-16-92-8073/decodes_mini_check.txt) \
-        <(cut -f1-5 data/val/run2/07_12m_203-129-16-92-8073/decodes_nn_v3.txt) && echo IDENTICAL
+   diff -r -x 'verified_*.tsv' -x '*.log' -x '*.txt' data/val/small/mini_check data/val/small/nn_v4 && echo IDENTICAL
    ```
-   (Use the current default tag from STATUS.md in place of `nn_v3`.)
+   (Or compare against the current baseline tag from `STATUS.md`.)
 
 ## Working on the mini directly
 
-Everything also runs in the mini's own checkout (no SSH layer). Two extra setup steps there: `.python-version`
-pins Python 3.12 (uv otherwise picks 3.15, which has no onnxruntime wheel), and `tools/get_onnxruntime.sh` for
-the C library. WSJT-X (Improved fork 3.0.2, `/usr/local/bin/jt9`, `/Applications/wsjtx.app/Contents/MacOS/ft8code`)
-is installed since 2026-11-05, so all 26 tests pass. Speed: about 2 s per
-slot per core; `WORKERS=10` uses all 10 cores (4P+6E). Quick A/B about 1 h, full check about 1.5 h. Decodes were
-verified identical to the main machine (run 2 receiver 07, 382/382 lines). macOS background work (Siri, Spotlight
-indexing after a big copy) can slow a run several-fold: check `uptime` before trusting a timing.
+Everything also runs in the mini's own checkout (no SSH layer). Two extra setup steps when setting up without
+`tools/mini.sh push`: `.python-version` pins Python 3.12 (uv otherwise picks a newer Python without an onnxruntime
+wheel), and `tools/get_onnxruntime.sh` fetches ONNX Runtime for `make -C c`. WSJT-X (Improved fork 3.0.2,
+`/usr/local/bin/jt9`, `/Applications/wsjtx.app/Contents/MacOS/ft8code`) is installed since 2026-11-05, so all 119
+`pytest` tests pass (`103 passed, 16 skipped` on machines without `ft8code`). Speed with `c/build/ft8nn_cli`
+(`models/v4`): ~4 s/slot/core on the 8-core M1 and ~2.2 s/slot/core on the M4 mini (`small.txt` takes ~2 min in C,
+`third.txt` ~30 min in C on 6 M1 workers). Decodes were verified identical across machines. macOS background work
+(Siri, Spotlight indexing after a big copy) can slow a run several-fold: check `uptime` before trusting a timing.
 
 ## Day to day
 
 ```sh
 tools/mini.sh push                                         # after every code change
-tools/mini.sh run 'tools/ab_run2.sh nn_v2_xx'              # quick A/B: noise + validation run 2
-tools/mini.sh run 'tools/validate_full.sh nn_v2_xx'        # full check before a commit
+tools/mini.sh run 'tools/ab_run2.sh nn_v4_xx'              # quick A/B: noise + sets/small.txt (SET=third before commit)
+tools/mini.sh run 'tools/validate_full.sh nn_v4_xx'        # full check before a commit (third.txt + train + AWGN + C golden)
 tools/mini.sh pull                                         # bring decodes + logs back; score/compare here
 ```
 
-Long runs: start them under `nohup` so a closed SSH session does not kill them, e.g.
-`tools/mini.sh run 'nohup tools/validate_full.sh nn_v2_xx > data/logs/nn_v2_xx.out 2>&1 &'`.
+Long runs: start them under `nohup` and `caffeinate -dims` so sleep or a closed SSH session does not interrupt them, e.g.
+`tools/mini.sh run 'nohup caffeinate -dims tools/validate_full.sh nn_v4_xx > data/logs/nn_v4_xx.out 2>&1 &'`.
 Set `WORKERS=` for the mini's core count (M4: 8, M4 Pro: 10–12).
 
 Commits are made on the main machine only, so there is a single git history; the mini is a compute box.

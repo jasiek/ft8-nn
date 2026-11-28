@@ -1,14 +1,19 @@
 # Real-data collection (KiwiSDR recordings, jt9 labels, PSK Reporter spots)
 
-The NN is trained only on synthetic data (`ft8nn/synth_bb.py`, generated on the fly by `train.py`). Real
-off-air recordings are used for two things:
+All training *signals* are synthetic (`ft8nn/synth_bb.py`, generated on the fly by `train.py`), while since
+`models/v3` and `models/v4` half of the training examples mix in real residual receiver noise extracted from the
+training recordings (`--real-noise-p 0.5`, `tools/extract_noise.py`). Real off-air recordings are used for three
+things (validation recordings are never used for training or threshold tuning):
 
-- **Evaluation:** the training recordings are the "real" benchmark, decoded by `bench/run_real.py` and compared
-  with jt9's labels. The validation set (`datasets/ft8-validation-set/runs/r02`, `r05`–`r14`, block lists
-  `sets/{small,third,full}.txt`) adds PSK Reporter spots, cross-receiver KiwiSDR confirmations (`xconf`), and live
-  OpenWebRX decode streams as ground truth (including `xconf-strict` for exclusive decodes).
-- **Design:** the v2 training distribution (`synth_bb.py`, "built from real-recording failures") and most
-  decoder stages came from analysing what failed on these recordings.
+- **Evaluation:** the training recordings are the in-development "real" benchmark, decoded by `bench/run_real.py`
+  and compared with jt9's labels. The unseen validation set (`datasets/ft8-validation-set/runs/r02`, `r05`–`r14`,
+  block lists `sets/{small,third,full}.txt`) adds PSK Reporter spots, cross-receiver KiwiSDR confirmations
+  (`xconf`), and live OpenWebRX decode streams as ground truth (including `xconf-strict` for exclusive decodes).
+- **Residual noise bank (`models/v3`, `models/v4`, `screener.onnx`):** subtracting decoded signals from the 10
+  training-recording stations yields real off-air noise windows (`data/noise/train_bank_v4.npy`) mixed into
+  synthetic training slots (`real_noise_p=0.5`), and training-recording hypotheses also train `models/v4/screener.onnx`.
+- **Design:** the v2–v4 training distributions (`synth_bb.py`, "built from real-recording failures") and most
+  decoder stages came from analysing what failed on the training recordings.
 
 Reproducing the pipeline therefore means: (1) the same recordings, checkable against the manifests in
 `collect/runs/`, and (2) the tools that made them, in `collect/`. Live radio can't be recorded twice, so a new
@@ -27,15 +32,20 @@ collection run gives a *new* data set made the same way, not the same files.
 | `manifest.py` | SHA-256 manifest of a run (`make`, `check`) |
 | `datarepo.py` | packs a run folder for its Git LFS data repo (FLAC + xz) and unpacks it byte for byte |
 
-These are copies of the data repos' `tools/*.py` (`datasets/ft8-validation-set`, synced 2026-11-28 for `verify.py`; `datasets/ft8-training-data`
-`ft8rec.py`, `fill.py`, 2026-11-03; their `kiwi.py` is byte-identical). Only the default paths changed (and, since 2026-11-14, the passband and the jt9 range, below): `val.py`
-and `ft8rec.py` write to `$OUTDIR` (default `.`) and reads the training receiver list from `$TRAIN_SELECTION` (default
+These started as copies of the data repos' `tools/*.py` (`datasets/ft8-training-data` `ft8rec.py`, `fill.py`,
+2026-11-03; `datasets/ft8-validation-set` `verify.py`, re-synced 2026-11-28, plus `manifest.py` and `datarepo.py`).
+Since 2026-11-14 `collect/{kiwi,val}.py` diverged from the data repos' copies: `collect/kiwi.py` added `lo, hi`
+passband parameters, while `datasets/ft8-validation-set/tools/` later evolved independently for the v2 runs
+(`r02`, `r05`–`r14`), timing slot boundaries from the Kiwi's reported `sample_rate`, zero-filling SND packet gaps
+into `kiwi_info.json`, adding adaptive feed-delay windows in `pskr.py`, and adding `openwebrx.py`,
+`receiverbook.py`, `excluded_sites.py`, `blocks.py`, and `sets.py`. Locally, `val.py` and `ft8rec.py` write to
+`$OUTDIR` (default `.`) and read the training receiver list from `$TRAIN_SELECTION` (default
 `collect/runs/train/selection.json`); `verify.py` reads the validation set from `$V` (default
 `datasets/ft8-validation-set`). `tools/run_set.py`, `tools/ab_run2.sh` and `tools/validate_full.sh` call `collect/verify.py`.
 
 Requirements: network access to the Kiwis (HTTP/WebSocket, usually port 8073) and to PSK Reporter MQTT;
-`jt9` from WSJT-X on `PATH` for `decode` and the probes (mini: `/usr/local/bin/jt9`, WSJT-X 3.0.2 Improved; it also
-ships inside `wsjtx.app/Contents/MacOS/`).
+`jt9` from WSJT-X on `PATH` for `decode` and the probes (M4 mini: `/usr/local/bin/jt9`, M1:
+`$HOME/wsjtx-prefix/build/jt9`, WSJT-X 3.0.2 Improved; it also ships inside `wsjtx.app/Contents/MacOS/`).
 
 ## One collection run
 
@@ -91,8 +101,9 @@ Etiquette built in: one audio channel per receiver, at least one channel left fr
 
 ## Getting the data on another computer
 
-The recordings are in two public data repos, stored compressed in Git LFS (slot WAVs as FLAC, spots as `.xz`, no
-30-minute WAVs; 446 MB + 235 MB instead of 2.6 GB). They are git submodules of this repo under `datasets/`, pinned
+The recordings are in two public data repos, stored compressed in Git LFS (slot WAVs as FLAC, spots and OpenWebRX
+streams as `.xz`, no 30-minute WAVs; ~1.43 GB for `runs/r02, r05–r14` plus ~446 MB archived v1 runs 1–4 in
+`ft8-validation-set`, and ~235 MB in `ft8-training-data`). They are git submodules of this repo under `datasets/`, pinned
 to the commit the results were made with. Fetch them and unpack in place; unpack restores every file byte for byte
 (30-minute WAVs rebuilt from the slots, ignored by the data repos' `.gitignore`, so the submodules stay clean) and
 checks the manifests. Needs `git-lfs`, `flac`, `xz`.
@@ -111,9 +122,9 @@ Code that needs no recordings (the C library, the unit tests, CI) works without 
 `git clone` does not fetch them.
 
 `collect/datarepo.py pack SRC DST` made them (`unpack` is the same file). GitHub's free LFS bandwidth is 10 GiB a
-month for the account, so about 14 full clones; `GIT_LFS_SKIP_SMUDGE=1 git clone` plus `git lfs pull --include=...`
-fetches part of a set (`GIT_LFS_SKIP_SMUDGE=1 git submodule update --init`, then
-`git -C datasets/<repo> lfs pull --include=...`).
+month for the account (~4–5 full clones of both submodules at ~2.1 GB total); `GIT_LFS_SKIP_SMUDGE=1 git clone` plus
+`git lfs pull --include=...` fetches only what you need (`GIT_LFS_SKIP_SMUDGE=1 git submodule update --init`, then
+`git -C datasets/ft8-validation-set lfs pull --include="runs/**"`).
 
 ## Runs archived so far
 
@@ -160,6 +171,10 @@ Check a copy of the data with
 
 ```sh
 python3 collect/manifest.py check collect/runs/train/MANIFEST.sha256 datasets/ft8-training-data
+for r in r02 r05 r06 r07 r08 r09 r10 r11 r12 r13 r14; do
+  python3 collect/manifest.py check collect/runs/$r/MANIFEST.sha256 datasets/ft8-validation-set/runs/$r
+done
+# Archived v1 runs:
 python3 collect/manifest.py check collect/runs/val1/MANIFEST.sha256 datasets/ft8-validation-set
 python3 collect/manifest.py check collect/runs/val2/MANIFEST.sha256 datasets/ft8-validation-set/run2
 ```
@@ -173,5 +188,5 @@ python3 collect/manifest.py check collect/runs/val2/MANIFEST.sha256 datasets/ft8
   03:03:30Z (`[04 160m replacement] done: 120 slots`). That replacement was done outside these scripts.
 - Its jt9 labels still contain 5 `K1ABC …` lines: `ft8rec.py` doesn't filter them.
 - No PSK Reporter spots: `ft8rec.py` doesn't capture them, so the training recordings have jt9 labels only.
-- The jt9 build used for the labels isn't recorded (Python was 3.12.14, from the run's `.tool-versions`). The mini
-  has WSJT-X 3.0.2 (Improved).
+- The jt9 build used for the labels isn't recorded (Python was 3.12.14, from the run's `.tool-versions`). Both
+  the M4 mini (`/usr/local/bin/jt9`) and the M1 (`$HOME/wsjtx-prefix/build/jt9`) now have WSJT-X 3.0.2 (Improved).

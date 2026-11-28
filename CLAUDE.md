@@ -1,13 +1,14 @@
 # Working on ft8-nn
 
-Start by reading `STATUS.md`: "In flight" and the numbered plan say where things stand; results, reproduce commands
-and past decisions are there too. `README.md` covers setup; `docs/data-collection.md` how to get the recordings.
+Start by reading the top sections of `STATUS.md` (reverse-chronological log of current state, results, reproduce
+commands, and past decisions; the numbered plan further down is historical). `README.md` covers setup;
+`docs/data-collection.md` how to get the recordings.
 
 ## Working agreements with the user
 
 - **Ask before every commit and every push.** An autonomous loop (commits without asking) needs the user's explicit
   OK with stop rules; record it in STATUS.md and go back to asking when it ends.
-- **After every commit, update the STATUS.md plan** (done / results / next), preferably in the same commit.
+- **After every commit, update `STATUS.md`** (done / results / next), preferably in the same commit.
 - **Explain in detail:** lead with the current state or next action, then what the problem was, why it happens, what
   the change does, how it was tested and what the numbers mean. Define terms on first use (candidate, DT, LLR, BP,
   OSD, a-priori/AP, slot-confirmed / unconfirmed). Tags like `nn_v2_rs` are labels, never the explanation.

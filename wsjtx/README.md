@@ -84,21 +84,23 @@ per WSJT-X pass (`seq 7:   decoder pass 0: 28 decode(s) sent at 2.41 s` …
 - **A short early pass, then the final one.** WSJT-X asks for a decode at about 11.8 s and 13.5 s
   into the period as well as at 14.4 s, and skips a request that arrives while we are still busy —
   so an early pass must be done before the final request. The 11.8 s request gets a short early
-  pass (`ft8nn_decode_early`: two subtraction passes on the audio so far, no co-channel or repeat
-  stage, no CQ a-priori or the OSD stages that made false decodes on cut signals): on the busiest
-  receiver tested (40 m, 40 slots, the M4 mini's 4 performance cores, idle) it takes 1.5 s (1.6 s at
-  most) and reports 78% of the decodes a single decode at 14.4 s would make, its first ones 0.2 s
-  after the request. The 13.5 s request is answered at once with nothing. The final pass
-  (`ft8nn_decode_final`) subtracts the early decodes first, reports only what it adds, and takes
-  1.9 s instead of 2.8 s; together they find 1.5% more than a single decode and cost 18% more CPU.
+  pass (`ft8nn_decode_early`: two subtraction passes on the audio so far, unscaled `max_cand = 600`,
+  no co-channel, 3×3 refinement, Chase, repeat, or `post_pass` stage, and no CQ a-priori or OSD
+  stages that made false decodes on cut signals): on busy 40 m (`~54` decodes/slot, idle **8-core
+  Apple M1**'s 4 performance cores, `models/v4`) it takes **0.80 s** (`0.84 s` max; `0.62 s` with
+  the ORT pre-screener on Linux/Windows) and reports ~78% of the slot's decodes, its first ones
+  ~0.2 s after the request. The 13.5 s request is answered at once with nothing. The final pass
+  (`ft8nn_decode_final`) subtracts the early decodes first and reports only what it adds (`1.85 s`
+  combined early + final per busy slot on the M1, ~1.8× faster on the M4 mini).
   An early pass that took longer than the 2.6 s until the final request is logged. `--no-early`
   answers early requests with no decodes, as before. A period whose start time is unknown gets no
   early pass (its final pass could not be matched to it).
 - **Decode speed matters.** WSJT-X gives up on a request after 15 s for FT8, and the next period's
-  request arrives at the same time. A decode uses every performance core: on the busiest receiver
-  tested (40 m, about 48 decodes per slot, 40 slots) the first decodes reach WSJT-X a median 0.33 s
-  after the request and the whole slot is done in 4.6 s, on the M4 mini's 4 performance cores while
-  other jobs kept it busy (one thread: 5.2 s and 13.0 s). Watch the `-v` timings — a pass that
+  request arrives at the same time. A decode uses every performance core: on busy 40 m (`~54`
+  decodes per slot, `models/v4` on the idle 8-core Apple M1's 4 performance cores) the first
+  decodes reach WSJT-X ~0.2–0.3 s after the request and a full single-shot slot finishes in
+  **1.61 s** (`1.72 s` max; `3.94 s` on 1 thread, `1.83 s` 4T under cross-platform ORT + screener;
+  ~1.8× faster on the M4 mini). Watch the `-v` timings — a pass that
   overran is reported on stderr, and so in the WSJT-X log.
 - **Re-decodes are honoured.** When the user clicks Decode, WSJT-X sends `samples: 0`, meaning "the
   audio you were sent last, again"; we keep the last period's samples for that.
@@ -106,8 +108,10 @@ per WSJT-X pass (`seq 7:   decoder pass 0: 28 decode(s) sent at 2.41 s` …
   a pass the strongest candidates are tried first, and decodes are sent in batches while the pass
   is still running and when it ends. WSJT-X shows a decode line (and auto-sequencing acts on it) as
   soon as it arrives, exactly as with `jt9`'s own multi-pass output. Context a-priori decodes
-  (`a2`) come last, because a later pass can still decode that station's real message and rule
-  them out. Within each batch the order is by frequency.
+  (`a2`, deferred so a later pass can still decode that station's real message and rule them out)
+  and the post-subtraction residual stages — co-channel, 3×3 refinement, cross-slot Chase, repeat
+  (`a3`), and targeted `post_pass` — are sent in the final end-of-slot batch. Within each batch the
+  order is by frequency.
 - **All performance cores by default.** A decode runs on one thread per performance core
   (`--threads N` to change that); the decodes are the same for any number of threads.
 - **`[nfa, nfb]` is searched, as `jt9` searches it** — the decoder looks for signals in the frequency
@@ -115,9 +119,11 @@ per WSJT-X pass (`seq 7:   decoder pass 0: 28 decode(s) sent at 2.41 s` …
   that fine sync moved outside it. `--no-range` ignores the range: the decoder's default 150..4000 Hz,
   everything reported. (Before 2026-11-14 the search stopped at 3100 Hz whatever WSJT-X asked for.)
 - **A-priori annotations:** `"ap":1` marks our CQ a-priori decodes, `"ap":2` the context ones
-  (the calls of a message the same station sent 30 or 60 s earlier) and `"ap":3` the repeat stage's
-  (exactly the message that station sent 30 or 60 s earlier, tested whole against the audio) — `jt9`
-  has no equivalent of the last two; WSJT-X shows them as `a1`, `a2` and `a3`. We never set `lowconf`.
+  (pinning the callsign(s) of a message the same station sent **30–180 s** earlier on the same TX
+  parity) and `"ap":3` the repeat stage's (that station's earlier message from **30–180 s** back —
+  or a clear-winning sendable successor — tested whole against the residual audio without CRC);
+  CRC-verified co-channel, refinement, and cross-slot Chase decodes carry `"ap":0`. `jt9` has no
+  equivalent of `a2` or `a3`; WSJT-X shows them as `a1`, `a2` and `a3`. We never set `lowconf`.
 - **Ignored `params` fields:** `ndepth`, `nfqso`/`ntol`, `lft8apon`/`lapcqonly`/`napwid`,
   `nQSOProgress`, `mycall`/`hiscall`/`hisgrid`, the `ft8md` options — this decoder has its own
   settings and its own a-priori decoding, and does not take WSJT-X's.

@@ -1,9 +1,12 @@
 # Architecture study: convolution-only and BiGRU vs the transformer (2026-11-07, Mac mini M4)
 
-Run in a separate git worktree (code at d0cdb44, before candidate reuse), then merged: the code is in `ft8nn/model.py`
-and `train.py`; models in `runs/`, scripts in `data/tmp/`, logs in `data/logs/` (both gitignored). The wheel-ORT
-symlink `data/tmp/ortlib` pointed into the worktree's venv and was not kept; `tools/get_onnxruntime.sh` now
-provides the official build (plan 7.3c). Outcome: STATUS plan 7.3d.
+Historical architecture & runtime study (2026-11-07, code at `d0cdb44` before candidate reuse), merged into
+`ft8nn/model.py` and `train.py`; models in `runs/`, scripts in `data/tmp/`, logs in `data/logs/` (gitignored).
+Outcome (`STATUS.md` plan 7.3c/7.3d, plus later `models/v4` and CPU Tier 3): the 4-layer `SoftDemod` transformer
+was kept and evolved into `models/v4` (with Layer-3 sync-token pruning `79 -> 58`), `tools/get_onnxruntime.sh`
+adopted the official ORT 1.31.1 build, macOS now runs `SoftDemod` natively via Apple `Accelerate` AMX in
+`c/src/nn_accel.c` (`0.45 ms/hyp` on M1 without opening an `OrtSession`), and Linux/Windows pair ORT with the
+1-layer `models/v4/screener.onnx` (`0.18 ms/hyp`).
 
 Question: can a cheaper network replace `SoftDemod` (conv front end + 4 transformer layers) without losing
 sensitivity? The NN is ~70% of C decode time (STATUS plan 7.3), so ms per hypothesis matters.
@@ -42,7 +45,7 @@ ONNX export: conv and gru match torch to ~1e-6. int8: `quant_pre_process` needs 
 Clean machine (08:40), 1 thread, batch 128 random features, `data/tmp/ortbench.c` (plain ORT C API, the same
 calls libft8nn makes) linked against each library:
 
-| graph | Homebrew `/opt/homebrew/opt/onnxruntime` (libft8nn today) | wheel `.venv/.../onnxruntime/capi/libonnxruntime.1.31.1.dylib` | Python wheel |
+| graph | Homebrew `/opt/homebrew/opt/onnxruntime` (libft8nn at start of study) | wheel `.venv/.../onnxruntime/capi/libonnxruntime.1.31.1.dylib` | Python wheel |
 |---|---|---|---|
 | tf | 2.08 ms/hyp | **0.82** | 0.90 |
 | conv | 1.64 | **0.52** | 0.54 |
@@ -153,9 +156,9 @@ the wheel build, so its accuracy was not measured.
   the official build (the one inside the Python wheel) than with Homebrew's, decodes byte-identical, and a busy
   slot drops from 15.8 to 9.8 s on one core. After that switch the NN is about half of the slot time, so a 1.6x
   smaller network would save only ~1.9 s per busy slot (19%) at a ~0.1 dB AWGN cost.
-- Recommendation: keep the transformer; link libft8nn against the official ORT release build instead of Homebrew's
-  (needs the user's OK to download/vendor that binary; the wheel's `libonnxruntime.1.31.1.dylib` works with the C
-  API unchanged, tested here via a `libonnxruntime.1.dylib` symlink + `DYLD_LIBRARY_PATH`).
+- Recommendation (subsequently adopted via `tools/get_onnxruntime.sh`, plan 7.3c): keep the transformer and link
+  libft8nn against the official ORT release build instead of Homebrew's (the wheel's `libonnxruntime.1.31.1.dylib`
+  works with the C API unchanged, tested here via a `libonnxruntime.1.dylib` symlink + `DYLD_LIBRARY_PATH`).
 
 gru's 4 unconfirmed are all CQ a-priori garbage (`CQ 1P9Z J R LG35`, `CQ 3J2 EH R DN33`, `CQ FV2YAC DC88`,
 `CQ JS5TSN/R R OQ13`).

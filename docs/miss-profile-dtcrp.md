@@ -1,8 +1,12 @@
 # What other decoders still find that `nn_v3_dtcrp` misses (runs 2–4)
 
-Draft, 2026-11-12. A re-run of plan 12's "where the JTDX-only confirmed decodes come from" against the shipped
-default `nn_v3_dtcrp`, which is model v3 + DT re-centring + the repeat stage. It is widened to every reference
-decoder we have: stock WSJT-X `jt9`, JTDX at its defaults, and JTDX at its ceiling ("deep JTDX", `-w -c 3 -s 2`).
+Historical diagnostic snapshot (2026-11-12, archived v1 validation runs 2–4) against `nn_v3_dtcrp` (`models/v3` +
+DT re-centring + the initial 30/60 s repeat stage), widened to stock WSJT-X `jt9`, JTDX defaults, and deep JTDX
+(`-w -c 3 -s 2`). Several ranked levers from this note subsequently shipped: **#1** (`_sendable` repeat
+competitors, `nn_v3_ccrpc`), **#5** (bandwidth-scaled `max_cand` + targeted post-`cc`/`rp` pass, `nn_v3_opt3`),
+**#6** (`_cochannel_stage` + parabolic peak centring, `nn_v3_cc` / `nn_v3_ccpara`), and **#7** (clear-winning
+sendable successors `REPEAT_SUCC`, `nn_v3_opt6`), alongside cross-slot Chase (`nn_v3_chase`), 30–180 s context,
+3×3 refinement (`nn_v3_opt8`), and `models/v4` (current comparison in `docs/decoder-comparison.md`).
 
 ## Terms
 
@@ -371,8 +375,9 @@ JTDX-only slot-confirmed: 3,069 → 1,719 (repeat stage) → 1,595 (DT re-centri
 - **Packing.** Reference texts were packed with `ft8code`. Where a decoder printed a resolved hashed call without
   brackets, the variant with that call in `<>` was used when it packs back to the same text. 19 of 2,495 still
   pack to a different text (mostly jt9's unresolved `<...>`), so their ρ values mean nothing.
-- **SNR scales differ.** On the same signals jt9 reports 3.8 dB above our estimate, and JTDX and deep JTDX 1.5 dB
-  above. SNRs above are the reference's own: JTDX where it has the pair, else deep JTDX, else jt9.
+- **SNR scales differ (in `nn_v3_dtcrp`).** Before `nn_v3_snr` (2026-11-16, which ported `jt9`'s local spectrum
+  baseline and aligned `ours − jt9` to `+0.1 dB` median), `jt9` reported 3.8 dB above our estimate and JTDX / deep
+  JTDX 1.5 dB above. SNRs above are the reference's own: JTDX where it has the pair, else deep JTDX, else jt9.
 - **Repeat-stage decodes that overlap.** 277 of our 4,183 `rp` decodes on runs 2–4 (6.6%) sit within 3 Hz /
   0.2 s of another decode of ours (`scratch/rp_overlap.py`), 7 of them on another `rp` decode. Their tiers look
   like all `rp` decodes (72% slot-confirmed against 78%, 0 unconfirmed), so this is mostly co-channel pairs the
@@ -389,7 +394,7 @@ for the comparison), the recordings' `verified_jt9.tsv`, WSJT-X's `ft8code` on P
 `data/` there. `scratch/nocand_kind.py` reads `datasets/` directly.
 
 ```sh
-python3 tools/compare_decoders.py --runs 2 3 4 --tags jt9 jtdx jtdx_deep nn_v3 nn_v3_rpf nn_v3_dtcrp
+python3 tools/compare_decoders.py --set none --runs 2 3 4 --tags jt9 jtdx jtdx_deep nn_v3 nn_v3_rpf nn_v3_dtcrp
 python3 tools/diag_ref_only.py --ours nn_v3_dtcrp --tsv data/logs/miss_dtcrp/jtdx_only_slot.tsv
 uv run python tools/miss_profile.py --tsv data/logs/miss_dtcrp/misses.tsv            # 13 s, flags from saved decodes
 uv run python tools/miss_profile.py --ours nn_v3 --tsv data/logs/miss_dtcrp/misses_nn_v3.tsv

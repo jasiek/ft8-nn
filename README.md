@@ -95,7 +95,7 @@ On the earlier v1 full-receiver validation runs (`120` consecutive slots per rec
 
 ## Performance & Resource Footprint
 
-`libft8nn` (`c/`) is plain C11 with zero external runtime dependencies on macOS (links Apple `-framework Accelerate`) and a single shared library (`onnxruntime`) on Linux and Windows:
+`libft8nn` (`c/`) is plain C11, linking `onnxruntime` on all platforms plus Apple `-framework Accelerate` on macOS (where `c/src/nn_accel.c` executes `SoftDemod` natively without opening an `OrtSession`, keeping `onnxruntime` as an automatic fallback):
 
 | Platform / Backend | Busy 40 m (`~54` dec/slot), 1 thread | Busy 40 m, 4 P-cores (`--threads 0`) | Live 11.8 s early pass (`--early 141696`, 4T) | Peak RSS (4T) |
 |---|---:|---:|---:|---:|
@@ -118,7 +118,7 @@ Supported in CI on **macOS arm64**, **Ubuntu 24.04 x64 & arm64** (`.github/workf
 
 ```sh
 ./tools/get_onnxruntime.sh      # downloads pinned official ONNX Runtime 1.31.1 into third_party/ (once)
-make -C c                       # builds c/build/libft8nn.{a,dylib|so|dll} and c/build/ft8nn_cli
+make -C c                       # builds c/build/libft8nn.{a,dylib|so} (ft8nn.dll on Windows) and c/build/ft8nn_cli
 
 # Decode 15 s 12 kHz mono WAV slots (chronological order enables cross-slot context, Chase & hash resolution):
 c/build/ft8nn_cli --threads 0 --time models/v4/ft8nn.onnx slot1.wav slot2.wav

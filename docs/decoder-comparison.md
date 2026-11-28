@@ -99,7 +99,7 @@ statistics decoding, a last-resort algebraic decoder; **BP** is the belief-propa
 | **JTDX 2.2.x, its own defaults** | **93,392** | **+8.3%** | **69,159** | **+8.2%** | **11** |
 | `nn_v3` (ours, as compared below) | 100,630 | +16.7% | 73,876 | +15.6% | 3 |
 | `nn_v3_rpf` (+ repeat stage) | 105,154 | +21.9% | 77,369 | +21.0% | 4 |
-| **`nn_v3_dtcrp` (ours, now shipped: + repeat stage + DT re-centring)** | **106,074** | **+23.0%** | **78,022** | **+22.0%** | **4** |
+| **`nn_v3_dtcrp` (ours, shipped 2026-11-11: + repeat stage + DT re-centring)** | **106,074** | **+23.0%** | **78,022** | **+22.0%** | **4** |
 
 **Ours decodes 7.8% more than JTDX (6.8% more slot-confirmed), with 3 unconfirmed decodes against
 JTDX's 11.** JTDX in turn beats stock `jt9` by 8.3%, so roughly half of our margin over WSJT-X is
@@ -269,7 +269,8 @@ the cross-slot state above behaves as it does live.
 Settings are JTDX's own defaults: `ndepth` 3 (deepest), `nft8cycles` 1 (3 passes), FT8 sensitivity 1
 (low sync thresholds), `ncandthin` 100 (no thinning), SWL mode off, RX-frequency filter off, contest
 and telemetry hiding off, no `MyCall`/`DxCall` (so MyCall-directed AP is inert, matching how the jt9
-baseline was taken). Search range 150–3100 Hz, the same window our decoder searches; every jt9-only
+baseline was taken). Search range 150–3100 Hz, the same window our decoder searched at the time (`ft8nn` now
+searches 150–4000 Hz by default, while v1 runs 1–4 used a 200–3000 Hz Kiwi USB passband); every jt9-only
 decode in the set falls inside it, so the range is not costing JTDX anything.
 
 **One setting matters more than it looks.** With JTDX's duplicate suppression off, it emits weak
@@ -336,11 +337,29 @@ margins in this document slightly understate ours.
 
 ## Reproduce
 
-```sh
-V=datasets/ft8-validation-set
+### Section 1 (`models/v4` on `sets/{small,third}.txt`)
 
+```sh
 python3 tools/jtdx_build.py                      # clones JTDX, builds decoder + file driver
 sh tools/ft8lib_build.sh                         # clones and builds ft8_lib's decode_ft8
+make -C c                                        # builds c/build/ft8nn_cli
+
+for spec in "jt9:jt9" "ft8lib:ft8lib" "jtdx:jtdx" "jtdx_deep:jtdx_deep" "ft8nn:nn_v4"; do
+  dec=${spec%%:*}; tag=${spec#*:}
+  python3 tools/run_set.py --set third --decoder "$dec" --tag "$tag" --workers 6 --verify
+done
+python3 tools/compare_decoders.py --set third --decodes-root data/val/third \
+    --tags jt9 ft8lib jtdx jtdx_deep nn_v4
+```
+
+### Section 2 (historical `models/v3` on archived v1 runs 2–4)
+
+Note: `collect/verify.py` now defaults to `--near-km 50 --xconf on` and `tools/compare_decoders.py` defaults to
+`--set third`; pass `--near-km 0 --xconf off` and `--set none --runs 2 3 4` to reproduce the legacy 2026-11-10
+v1 numbers above:
+
+```sh
+V=datasets/ft8-validation-set
 
 for r in 2 3 4; do
   python3 tools/jtdx_run.py   --recordings $V/run$r/recordings --out data/val/run$r \
@@ -349,7 +368,8 @@ for r in 2 3 4; do
       --tag ft8lib --workers 4
   for t in jtdx ft8lib; do
     python3 collect/verify.py --recordings $V/run$r/recordings \
-        --spots $V/run$r/pskr_spots.jsonl --decodes data/val/run$r --tag $t --list
+        --spots $V/run$r/pskr_spots.jsonl --decodes data/val/run$r --tag $t \
+        --near-km 0 --xconf off --list
   done
 done
 ```
@@ -370,10 +390,10 @@ done
 On the Mac mini M4 with `--workers 8`, the whole comparison took 7 h: JTDX defaults 46.4 min (16.9 +
 15.1 + 14.4), `nn_v3` (`bench/run_real.py`, commands in `STATUS.md`) 2 h 11 min (37.8 + 40.4 + 53.0),
 deep JTDX 235.7 min (71.8 + 74.2 + 89.7). Every receiver's file is written when it finishes. Then, with
-`verify.py` run for each tag:
+`verify.py --near-km 0 --xconf off` run for each tag:
 
 ```sh
-python3 tools/compare_decoders.py --tags jt9 jtdx jtdx_deep nn_v3   # totals per run + pairwise overlap
+python3 tools/compare_decoders.py --set none --runs 2 3 4 --tags jt9 jtdx jtdx_deep nn_v3
 ```
 
 Building needs gfortran, cmake, pkg-config, FFTW3 and the Boost headers (`brew install gcc cmake

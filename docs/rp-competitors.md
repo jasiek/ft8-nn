@@ -1,7 +1,9 @@
 # Repeat stage: the doubtful decodes, and competitors no station sends
 
-Draft checkpoint, 2026-11-12. Python and offline only; there is no C port yet. Follows `docs/miss-profile-dtcrp.md`,
-which ranked this change as lever 1 and listed 12 doubtful repeat-stage decodes.
+Historical design & validation note (2026-11-12, archived v1 runs 1–4): shipped in both Python and C as
+`nn_v3_ccrpc` (Section 4 below). Later extended in `nn_v3_opt6` (2026-11-25) to 30–180 s same-parity lookback,
+`i3=4` non-standard calls, and clear-winning sendable successors (`REPEAT_SUCC = (0.55, 0.20)`). Follows
+`docs/miss-profile-dtcrp.md`, which ranked this change as lever 1 and listed 12 doubtful repeat-stage decodes.
 
 Terms. The **repeat stage** (`rp`, plan 12) handles a sender we decoded 30/60 s earlier but not in this slot:
 - it scores whole known messages against the residual audio with ρ = Σ l·s / Σ|l| (LLRs clipped to ±2,
@@ -263,19 +265,19 @@ Golden C == Python under MallocScribble:
 - AWGN: 50% −22.49 / 90% −21.24, identical;
 - golden: 00_40m 815 / 815, 08_80m 629 / 629, run 2 02_80m 754 / 754, AWGN 429 / 429.
 
-## Files
+## Files (`nn_v3_ccrpc`, committed 2026-11-12; `scratch/` local-only)
 
-Changed, uncommitted: `ft8nn/decoder.py`:
+Changed in `ft8nn/decoder.py` (and mirrored in `c/src/decode.c`):
 - `_sendable`, new;
 - `_successors(sendable_only=True)`;
 - `REPEAT_SOLO = 0.35`;
 - the single-competitor runner-up in `_repeat_stage`.
 
-New, uncommitted:
+Added:
 - `tests/test_repeat.py`;
 - `tools/rp_competitors.py` (null and chained emulation, both competitor sets);
 - `docs/rp-competitors.md` (this file);
-- `scratch/`: `rp_doubt.py`, `rp_chain.py`, `null_sum.py`, `rpc_gain.py`.
+- local `scratch/` scripts (not tracked in git): `rp_doubt.py`, `rp_chain.py`, `null_sum.py`, `rpc_gain.py`.
 
 Outputs, all new, under `data/`:
 - In `data/logs/miss_dtcrp/`:
@@ -300,7 +302,7 @@ uv run python tools/rp_competitors.py $V/recordings --decodes data/val/run1 --ba
 uv run python scratch/null_sum.py data/logs/miss_dtcrp/rpc_null_run1.tsv
 uv run python tools/rp_competitors.py $V/recordings --decodes data/val/run1 --base nn_v3_dtcrp --real \
   --tag-old nn_v3_dtcrp_emu --tag-new nn_v3_rpc_emu --workers 6                # runs 2-4: $V/runN/recordings
-python3 collect/verify.py --decodes data/val/run1 --tag nn_v3_rpc_emu          # runs 2-4: --recordings, --spots
+python3 collect/verify.py --decodes data/val/run1 --tag nn_v3_rpc_emu --near-km 0 --xconf off   # runs 2-4: --recordings, --spots
 python3 scratch/rpc_gain.py 1 nn_v3_dtcrp_emu nn_v3_rpc_emu --diff-tag nn_v3_rpc_gain
 python3 tools/rp_stale.py --decodes data/val/run2 --tag nn_v3_rpc_gain --ref "$V/run2/recordings/{st}/decodes.txt" \
   --ref "data/val/run2/{st}/decodes_jtdx.txt" --ref "data/val/run2/{st}/decodes_jtdx_deep.txt"
