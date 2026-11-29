@@ -1,5 +1,15 @@
 # Status and plan (resume here)
 
+## `models/v5` Phase 1B Stage 1: `d=192, L=6` weak-signal pretraining (`runs/v5_d192_l6_s1`, branch `v5-model`) — done 2026-11-29
+
+Pretrained `SoftDemod(d=192, L=6, h=6, ff=576)` (`2.62M` params) for `8,000` steps on `--cfg v1` (`lr=8e-4`, cosine decay, `--seed 1`) on the **8-core Apple M1** (`16,100 s` = `4.47 h`, `caffeinate -dims`, `0` Sleep/DarkWake events).
+- Massive capacity gain across every weak-signal synthetic benchmark vs shipped `models/v4` (`d=128, L=4`):
+  - `awgn@-20 / -21 / -22 / -23`: `0.9575 / 0.7975 / 0.3175 / 0.0300` → **`0.9875 / 0.8750 / 0.4050 / 0.0375`** (**`+0.0775 / +0.0875`** at `-21 / -22 dB`, BCE `0.2258 → 0.2101`, `0.3079 → 0.2904`);
+  - `fade1Hz@-17 / -19 / -21`: `0.8750 / 0.5750 / 0.1100` → **`0.9000 / 0.6200 / 0.1600`** (**`+0.045 / +0.050`** at `-19 / -21 dB`);
+  - `multipath@-17 / -19 / -21`: `0.7500 / 0.4250 / 0.1625` → **`0.8050 / 0.4850 / 0.1900`** (**`+0.055 / +0.060`** before multipath training);
+  - `cochan@-21`: `0.7300` → **`0.8025`** (`+0.0725`), `qrm@-21`: `0.4325` → **`0.4850`** (`+0.0525`).
+Next: **Phase 1B Stage 2** (`runs/v5_d192_l6`, `--init runs/v5_d192_l6_s1/model.pt --cfg v4 --noise-bank data/noise/train_bank_v4.npy --real-noise-p 0.5 --steps 10000 --lr 4e-4 --seed 1`, est. ~5.6 h on M1), then ONNX export and `SET=small tools/ab_run2.sh nn_v5_1b`.
+
 ## `models/v5` Phase 1A: fresh-from-scratch `v4_cfg` control (`runs/v5_d128_l4_fresh`, branch `v5-model`) — done 2026-11-29
 
 Trained `SoftDemod(d=128, L=4, h=4, ff=384)` from scratch for `15,000` steps (`lr=1e-3`, cosine decay, `--cfg v4 --noise-bank data/noise/train_bank_v4.npy --real-noise-p 0.5 --seed 1`) on the **8-core Apple M1** (`11,865 s` = `3.30 h`, `caffeinate -dims`, `0` Sleep/DarkWake events) to isolate fresh `v4_cfg` training vs `models/v4`'s historical `v1→v2→v3→v4` curriculum (`24,000` cumulative steps).
