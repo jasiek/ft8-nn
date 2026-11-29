@@ -1,5 +1,13 @@
 # Status and plan (resume here)
 
+## `models/v5` Phase 1A: fresh-from-scratch `v4_cfg` control (`runs/v5_d128_l4_fresh`, branch `v5-model`) — done 2026-11-29
+
+Trained `SoftDemod(d=128, L=4, h=4, ff=384)` from scratch for `15,000` steps (`lr=1e-3`, cosine decay, `--cfg v4 --noise-bank data/noise/train_bank_v4.npy --real-noise-p 0.5 --seed 1`) on the **8-core Apple M1** (`11,865 s` = `3.30 h`, `caffeinate -dims`, `0` Sleep/DarkWake events) to isolate fresh `v4_cfg` training vs `models/v4`'s historical `v1→v2→v3→v4` curriculum (`24,000` cumulative steps).
+- **Strong / close-QRM / wrong-Costas calibration improved vs `models/v4`:** `qrmclose@-16` `0.9550 → 0.9950` (BCE `0.1574 → 0.1295`), `strong@0/15` `0.9975/1.0000 → 1.0000/1.0000`, `wc_ee` `mean/p05/min` `82.3/78.2/60.9 → 84.9/81.5/71.7`.
+- **Weak-signal coherent tracking dropped sharply without `v1` pretraining:** `awgn@-20/-21/-22/-23` `0.9575/0.7975/0.3175/0.0300 → 0.9225/0.6650/0.1850/0.0125` (**`−0.1325`** at `-21/-22 dB`, BCE `0.2258 → 0.2485`), `fade1Hz@-19` `0.5750 → 0.5300`, `multipath@-19/-21` `0.4250/0.1625 → 0.4225/0.1325`, `cochan@-21` `0.7300 → 0.6650`, `qrm@-21` `0.4325 → 0.3500`, `noise_ee` `81.1/71.5/48.7 → 83.3/74.0/41.5`.
+- **Takeaway:** Starting straight on `v4_cfg` + `real_noise_p=0.5` (`30%` strong, `50%` real noise, up to `3×` QRM, multipath, `5%` negative rows) dilutes clean weak-signal examples too heavily from step 0 for the transformer to learn deep coherent carrier-phase tracking across 79 symbols.
+Next: **Phase 1B** (`d=192, L=6, h=6, ff=576`, `2.62M` params) using a **2-stage curriculum**: Stage 1 (`runs/v5_d192_l6_s1`, `--cfg v1`, `8,000` steps, `lr=8e-4`) → Stage 2 (`runs/v5_d192_l6`, `--cfg v4 --noise-bank data/noise/train_bank_v4.npy --real-noise-p 0.5`, `10,000` steps, `lr=4e-4`).
+
 ## `models/v5` Phase 0: `--heads`, CPU budget envelope & MPS step timing (branch `v5-model`) — done 2026-11-29
 
 *Autonomous branch loop active (user-approved 2026-11-29): all work on this Apple M1 on branch `v5-model`, committing after every step of `PLAN.md` without asking, stopping only if blocked or when user input/review is needed; never push without asking.*
