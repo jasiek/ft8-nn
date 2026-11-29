@@ -1,5 +1,20 @@
 # Status and plan (resume here)
 
+## `models/v5` Phase 0: `--heads`, CPU budget envelope & MPS step timing (branch `v5-model`) — done 2026-11-29
+
+*Autonomous branch loop active (user-approved 2026-11-29): all work on this Apple M1 on branch `v5-model`, committing after every step of `PLAN.md` without asking, stopping only if blocked or when user input/review is needed; never push without asking.*
+
+Completed Phase 0 of `PLAN.md` on the **8-core Apple M1** (`0` Sleep/DarkWake events in `pmset -g log`):
+- **0.1 (`train.py`, `tests/test_onnx.py`):** exposed `--heads` (default `4`, passed into `SoftDemod` `arch` dict) and added `test_scaled_arch_export_and_accel` verifying `(d=192, L=6, h=6, ff=576)` round-trips cleanly across PyTorch, ONNX Runtime, and `c/src/nn_accel.c` (`max |diff| < 1e-3`, `2 passed`).
+- **0.2 (CPU latency & RSS envelope on 6 busy `01_40m` slots, ~54 decodes/slot, calibrated against trained `models/v4`: `~4,437 hyps/slot`, `1.85 s` non-NN 1T, `screener.onnx = 0.181 ms/hyp`, `36.6%` ORT+screener effective pass fraction):**
+  - `d=128, L=4, h=4, ff=384` (`0.84M`, `3.38 MB`, `v4` baseline): `Accel 0.469 ms/hyp` (`3.93s 1T / 1.61s 4T / 0.80s early`, `155 MiB`), `ORT 1.837 ms/hyp` (`5.63s 1T / 1.83s 4T / 0.62s early`, `291 MiB`).
+  - `d=192, L=4, h=6, ff=576` (`1.88M`, `7.52 MB`): `Accel 0.807 ms/hyp` (`5.43s 1T / 2.22s 4T / 1.11s early`, `183 MiB`), `ORT 3.668 ms/hyp` (`8.60s 1T / 2.80s 4T / 0.95s early`, `285 MiB`) — **shortlisted**.
+  - `d=192, L=6, h=6, ff=576` (`2.62M`, `10.49 MB`): `Accel 1.177 ms/hyp` (`7.07s 1T / 2.89s 4T / 1.44s early`, `189 MiB`), `ORT 5.201 ms/hyp` (`11.09s 1T / 3.60s 4T / 1.22s early`, `273 MiB`) — **shortlisted** (`early` well inside `1.8 s` target; `ORT+scr` 1T slightly > `10 s`).
+  - `d=256, L=6, h=8, ff=768` (`4.64M`, `18.57 MB`): `Accel 1.706 ms/hyp` (`9.42s 1T / 3.85s 4T / 1.92s early`, `190 MiB`), `ORT 8.788 ms/hyp` (`16.91s 1T / 5.49s 4T / 1.86s early`, `277 MiB`) — **ruled out** (`early > 1.8 s` on both backends; `ORT+scr` 1T `16.9 s`).
+- **0.3 (MPS training step time on Apple M1, `batch=512`, `workers=6`, `--cfg v4 --noise-bank data/noise/train_bank_v4.npy --real-noise-p 0.5`):**
+  - `d=128, L=4`: `0.81 s/step` (~`3.6 h` for `15,000` steps); `d=192, L=4`: `1.34 s/step` (~`5.8 h`); `d=192, L=6`: `2.00 s/step` (~`8.6 h`).
+Next: Phase 1A (`runs/v5_d128_l4_fresh`, `15,000` steps) and Phase 1B (`runs/v5_d192_l6`, `15,000` steps).
+
 ## v2 validation set sync (`6a95807`), 5-decoder comparison, & `README.md` rewrite — done 2026-11-28
 
 Removed completed CPU roadmap `PLAN.md`, updated `datasets/ft8-validation-set` submodule to `6a95807` (unpacking and manifest-verifying all `7,819 / 7,819` files across `runs/r02` and `runs/r05`–`r14`), synced `collect/verify.py` (27/27 unit tests passing) and `collect/runs/r02,r05..r14`, added unified block-set runner `tools/run_set.py` (with LPT block scheduling), updated `tools/{compare_decoders.py,ab_run2.sh,validate_full.sh}`, rewrote `README.md` around current `models/v4` (`libft8nn`) measurements, and audited/reconciled all 10 tracked `.md` files (`CLAUDE.md`, `README.md`, `STATUS.md`, `wsjtx/README.md`, and `docs/*.md`) against the current codebase and v2 validation set.

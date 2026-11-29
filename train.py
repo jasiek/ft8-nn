@@ -110,6 +110,7 @@ def main():
     ap.add_argument("--lr", type=float, default=1e-3)
     ap.add_argument("--d", type=int, default=128)
     ap.add_argument("--layers", type=int, default=4)
+    ap.add_argument("--heads", type=int, default=4)
     ap.add_argument("--ff", type=int, default=384)
     ap.add_argument("--workers", type=int, default=6)
     ap.add_argument("--eval-every", type=int, default=500)
@@ -132,7 +133,7 @@ def main():
     device = "mps" if torch.backends.mps.is_available() else "cpu"
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
-    arch = {"tf": dict(d=a.d, layers=a.layers, ff=a.ff), "conv": dict(kind="conv", d=a.d, blocks=a.blocks),
+    arch = {"tf": dict(d=a.d, layers=a.layers, heads=a.heads, ff=a.ff), "conv": dict(kind="conv", d=a.d, blocks=a.blocks),
             "gru": dict(kind="gru", d=a.d, hidden=a.hidden, layers=a.gru_layers)}[a.kind]
     net = model.build(arch).to(device)
     if a.init:
