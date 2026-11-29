@@ -1,5 +1,22 @@
 # Status and plan (resume here)
 
+## `models/v5` Phase 1B: `d=192, L=6` Stage 2 + off-air & synthetic A/B (`runs/v5_d192_l6`, tag `nn_v5_1b`, branch `v5-model`) — done 2026-11-30
+
+Completed Stage 2 fine-tuning of `SoftDemod(d=192, L=6, h=6, ff=576)` (`2.62M` params, `10.49 MB` ONNX, `max |onnx - torch| = 3.30e-05`, sign agreement `1.000000`) from `runs/v5_d192_l6_s1/model.pt` (`10,000` steps, `lr=4e-4`, `--cfg v4 --noise-bank data/noise/train_bank_v4.npy --real-noise-p 0.5 --seed 1`, `20,227 s` = `5.62 h` on the **8-core Apple M1**, `caffeinate -dims`, `0` Sleep/DarkWake events) and ran full A/B evaluation vs shipped `models/v4` (`d=128, L=4`):
+- **Synthetic BP (`train.py` eval, 400 frames):** beats `models/v4` across every channel and negative calibration metric:
+  - `awgn@-20 / -21 / -22 / -23`: `0.9575 / 0.7975 / 0.3175 / 0.0300` → **`0.9700 / 0.8350 / 0.3750 / 0.0350`** (`+0.0375 / +0.0575` at `-21/-22 dB`);
+  - `fade1Hz@-17 / -19 / -21`: `0.8750 / 0.5750 / 0.1100` → **`0.8700 / 0.6000 / 0.1350`**;
+  - `multipath@-17 / -19 / -21`: `0.7500 / 0.4250 / 0.1625` → **`0.7625 / 0.4600 / 0.1650`** (`+0.035` at `-19 dB`);
+  - `cochan@-21`: `0.7300` → **`0.7775`**, `qrm@-19 / -21`: `0.7650 / 0.4325` → **`0.8275 / 0.4650`** (`+0.0625`), `qrmclose@-16`: `0.9550` → **`0.9950`**, `strong@0/15`: `1.00 / 1.00`;
+  - `noise_ee` (`mean / p05 / min`): `81.1 / 71.5 / 48.7` → **`83.9 / 75.4 / 54.2`**; `wc_ee`: `82.3 / 78.2 / 60.9` → **`85.4 / 82.4 / 69.9`**.
+- **Full-decoder benchmarks (Apple M1, 6 workers, `0` sleep events):**
+  - `data/bench/noise` (100 slots): **`0 / 998` false**;
+  - `data/bench/awgn` (seed 1): 50% **`−22.58 dB`** (`+0.03 dB` vs `v4` `−22.55`), 90% **`−21.27 dB`** (vs `−21.29`), **`0` false**;
+  - `data/bench/moderate` (0.5 Hz / 1 ms, seed 2): 50% **`−20.43 dB`** (**`+0.16 dB`** vs `v4` `−20.27`), 90% **`−17.61 dB`** (vs `−17.70`), `1` false at `-15 dB` (off-DT `dt=1.76` `osd` `nhard=38` CRC collision);
+  - `data/bench/disturbed` (1.0 Hz / 2 ms, seed 3): 50% **`−20.24 dB`** (`+0.01 dB` vs `v4` `−20.23`), 90% **`−18.14 dB`** (vs `−18.19`), **`0` false**;
+  - `sets/small.txt` (16 blocks / 128 scored slots, C `ft8nn_cli` `Accelerate`): **`3,408` decodes / `3,159` confirmed / `0` `unconf`** vs `models/v4`'s `3,396 / 3,154 / 0` (**`+12` decodes `+0.35%`, `+5` confirmed, `0` unconf**; `3.70 min` wall vs `1.99 min`).
+Next: **Phase 1B-L4** (`runs/v5_d192_l4_s1` → `runs/v5_d192_l4`, `d=192, L=4, h=6, ff=576`, `1.88M` params, `31%` faster than `L=6` and `< 10 s` 1T on both Accelerate and ORT+screener) using the identical 2-stage curriculum (`8k v1` → `10k v4` + real noise) to complete the Phase 1 sensitivity-per-millisecond decision gate before Phase 2.
+
 ## `models/v5` Phase 1B Stage 1: `d=192, L=6` weak-signal pretraining (`runs/v5_d192_l6_s1`, branch `v5-model`) — done 2026-11-29
 
 Pretrained `SoftDemod(d=192, L=6, h=6, ff=576)` (`2.62M` params) for `8,000` steps on `--cfg v1` (`lr=8e-4`, cosine decay, `--seed 1`) on the **8-core Apple M1** (`16,100 s` = `4.47 h`, `caffeinate -dims`, `0` Sleep/DarkWake events).
