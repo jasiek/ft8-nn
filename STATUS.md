@@ -1,5 +1,22 @@
 # Status and plan (resume here)
 
+## `models/v5` Phase 2E: `v5_cfg` training & 5-benchmark clean sweep (`runs/v5_cfg`, tag `nn_v5_2e`, branch `v5-model`) — done 2026-11-30
+
+Trained `runs/v5_cfg` (`SoftDemod(d=192, L=6, h=6, ff=576)`, `2.62M` params, `10.49 MB` ONNX, `max |onnx - torch| = 2.34e-05`, sign agreement `1.000000`) from `runs/v5_d192_l6_s1/model.pt` for `10,000` steps (`lr=4e-4`, `--cfg v5 --noise-bank data/noise/train_bank_v4.npy --real-noise-p 0.5 --seed 1`, `19,882 s` = `5.52 h` on the **8-core Apple M1**, `caffeinate -dims`, `0` Sleep/DarkWake events) and ran full A/B vs `nn_v5_1b` (`v4_cfg`) and shipped `models/v4`:
+- **Synthetic BP (`train.py` eval, 400 frames):**
+  - `tilt@-19 / -21`: `v4` `0.80 / 0.55`, `1B` `0.80 / 0.56` → **`1.0000 / 0.8450`** (**`+0.285`** at `-21 dB`, matching clean AWGN);
+  - `agc@-19 / -21`: `v4` `0.98 / 0.26`, `1B` `0.99 / 0.38` → **`0.9975 / 0.8200`** (**`+0.44`** vs `1B`, **`+0.56`** vs `v4`);
+  - `awgn@-21 / -22`: **`0.8175 / 0.3450`** (vs `v4` `0.7975 / 0.3175`); `qrm@-19 / -21`: **`0.8225 / 0.4675`**; `cochan@-21`: **`0.7775`**; `qrmclose@-16`: **`0.9925`**; `gainburst@-14`: **`0.8025`**;
+  - Negative calibration (strictest yet): `noise_ee` **`84.1 / 75.5 / 55.0`** (vs `v4` `81.1 / 71.5 / 48.7`), `wc_ee` **`85.5 / 82.6 / 72.7`** (vs `v4` `82.3 / 78.2 / 60.9`), `noise_imp_ee` **`82.8 / 73.1 / 64.1`**.
+- **Full-decoder A/B (clean 5-for-5 sweep, `0` false across all 5 sets, Apple M1, `0` sleep events):**
+  - `sets/small.txt` (16 blocks / 128 scored slots, C `ft8nn_cli` `Accelerate`): **`3,420` decodes / `3,169` confirmed / `0` `unconf`** (**`+24 dec (+0.71%), +15 conf, 0 unconf`** vs `models/v4` `3,396 / 3,154 / 0`; `+12 / +10` over `nn_v5_1b`, `3.50 min` wall);
+  - `data/bench/noise` (100 slots): **`0 / 998` false**;
+  - `data/bench/awgn` (seed 1): 50% **`−22.58 dB`** (`+0.03 dB` vs `v4` `−22.55`, `-22 dB`: `73.7% → 76.8%`) / 90% **`−21.28 dB`**, **`0` false**;
+  - `data/bench/moderate` (0.5 Hz / 1 ms, seed 2): 50% **`−20.46 dB`** (**`+0.19 dB`** vs `v4` `−20.27`, `+1.06 dB` vs `jt9`), 90% **`−17.65 dB`**, **`0` false** (eliminated `1B`'s `-15 dB` false decode);
+  - `data/bench/disturbed` (1.0 Hz / 2 ms, seed 3): 50% **`−20.28 dB`** (**`+0.05 dB`** vs `v4` `−20.23`, `+1.09 dB` vs `jt9`), 90% **`−18.14 dB`**, **`0` false**.
+- **Phase 3 conditional gate:** Skipped `3A` (`conv_k=7`, unneeded given stacked `conv_k=5` + 6 global attention layers), ruled out `3B` (band-edge loss already solved by `2A`), and ruled out `3C` (pseudo-labeling false-decode risk).
+Next: **Phase 4** — `4.1` retrain companion `screener.pt`/`screener.onnx` on `runs/v5_cfg` + `v5_cfg`, `4.2` gate/calibration stress audit, and `4.3` full validation suite (`noise10k`, `sets/third.txt`, training recordings, golden C == Python under `MallocScribble` for both `3A` & `3B`, busy `01_40m` timing & RSS, `ci_smoke`, `test_sidecar`, `pytest`).
+
 ## `models/v5` Phase 2A–2D: `v5_cfg` passband tilt, AGC pumping & wider multipath (`ft8nn/synth_bb.py`, `train.py`, `tests/test_synth_bb.py`, branch `v5-model`) — done 2026-11-30
 
 Implemented `v5_cfg()` in `ft8nn/synth_bb.py`, exposed `--cfg v5` and new `tilt`, `agc`, and `noise_imp_ee` validation checks in `train.py`, and added unit tests in `tests/test_synth_bb.py` (`4 passed in 1.11s`):
