@@ -1,5 +1,18 @@
 # Status and plan (resume here)
 
+## `models/v5` Phase 4.1 & 4.2: companion screener (`100.00%` parity) & calibration tail audit (branch `v5-model`) — done 2026-11-30
+
+Updated `tools/train_screener.py` with `--cfg v5` and distilled `runs/v5_cfg/model.pt` into `runs/v5_cfg/screener.pt` (`model.Screener(d=48, layers=1, ff=144)`, `245,712` training-recording multi-pass/early hypotheses + `v5_cfg` synthetic + `train_bank_v4.npy`, `3,000` steps, final loss `1.9534`), exported `runs/v5_cfg/screener.onnx` (`0.24 MB`, `max diff 5.34e-05`), and ran the `3B` parity check + Phase 4.2 calibration tail audit on the **8-core Apple M1**:
+- **4.1 `3B` (`FT8NN_BACKEND=ort` + `screener.onnx`) parity vs `3A` (`Accelerate`):**
+  - `data/bench/noise` (100 slots, `FT8NN_SCREENER=1`): **`0 / 998` false**;
+  - `sets/small.txt` (16 blocks / 128 scored slots): **`3,420` decodes / `3,169` confirmed / `0` `unconf`** — **`100.00%` (`3,420 / 3,420`) parity** with `3A`, in **`3.36 min`** wall (`7.22 s/slot/worker`, actually faster than `3A`'s `3.50 min` thanks to cleaner noise rejection!).
+- **4.2 Calibration tail stress tests (`exp_err`, higher = safer; `v5` vs `v4`):**
+  - `real_noise` (2,048 segs, `mean / p01 / min`): `v4` `82.7 / 68.5 / 60.0` → **`v5` `85.0 / 69.9 / 60.1`** (`0` `<42`, `0` `<48`);
+  - `off_freq_ghost` (1,024 segs): `v4` `81.2 / 63.9 / 53.1` → **`v5` `85.2 / 74.6 / 61.4`** (`+10.7` p01, `+8.3` min, `0` `<42/48`);
+  - `wrong_costas` (1,024 segs): `v4` `82.3 / 72.5 / 14.7` (`1 <42`, `2 <48`) → **`v5` `85.6 / 79.6 / 53.1`** (`+38.4` min, **`0 <42/48`**).
+  - Existing decoder gates (`OSD_GATE=40`, `AP_GATE=44`, `CTX_GATE=48`, `REFINE=45`, `SCREEN_EE_GATE=69`) require zero changes.
+Next: **Phase 4.3** full validation suite (busy `01_40m` timing & RSS, `sets/third.txt` 2,120 scored slots, training recordings 1,197 slots, `noise10k` 10,000 slots, golden C == Python under `MallocScribble` for both `3A` & `3B`, `ci_smoke.py`, `wsjtx/test_sidecar.sh`, `pytest`).
+
 ## `models/v5` Phase 2E: `v5_cfg` training & 5-benchmark clean sweep (`runs/v5_cfg`, tag `nn_v5_2e`, branch `v5-model`) — done 2026-11-30
 
 Trained `runs/v5_cfg` (`SoftDemod(d=192, L=6, h=6, ff=576)`, `2.62M` params, `10.49 MB` ONNX, `max |onnx - torch| = 2.34e-05`, sign agreement `1.000000`) from `runs/v5_d192_l6_s1/model.pt` for `10,000` steps (`lr=4e-4`, `--cfg v5 --noise-bank data/noise/train_bank_v4.npy --real-noise-p 0.5 --seed 1`, `19,882 s` = `5.52 h` on the **8-core Apple M1**, `caffeinate -dims`, `0` Sleep/DarkWake events) and ran full A/B vs `nn_v5_1b` (`v4_cfg`) and shipped `models/v4`:

@@ -83,6 +83,7 @@ def main():
     ap.add_argument("--layers", type=int, default=1)
     ap.add_argument("--ff", type=int, default=144)
     ap.add_argument("--steps", type=int, default=3000)
+    ap.add_argument("--cfg", default="v5", choices=["v4", "v5"])
     ap.add_argument("--per-station", type=int, default=16)
     ap.add_argument("--workers", type=int, default=6)
     ap.add_argument("--seed", type=int, default=1)
@@ -120,7 +121,7 @@ def main():
         ])
     print(f"Extracted {len(F_real)} training-recording hypotheses in {time.time() - t0:.1f}s", flush=True)
 
-    cfg = synth_bb.v4_cfg()
+    cfg = {"v4": synth_bb.v4_cfg, "v5": synth_bb.v5_cfg}[a.cfg]()
     cfg.real_noise_p = 0.5 if a.noise_bank else 0.0
     cfg.trunc_p = 0.15
     cfg.neg_p = 0.35
