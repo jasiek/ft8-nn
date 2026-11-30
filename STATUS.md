@@ -15,7 +15,7 @@ Saved shipped artifacts to `models/v5/{model.pt,ft8nn.onnx,screener.pt,screener.
   - Synthetic thresholds & noise (`0` false everywhere): AWGN **`−22.58 / −21.28 dB`** (`+0.03 dB`), Moderate Watterson **`−20.46 dB`** (`+0.19 dB`), Disturbed Watterson **`−20.28 dB`** (`+0.05 dB`), `noise` `0/998`, `noise10k` **`0/10,000`**.
   - Golden C == Python (`MallocScribble=1`, `--threads 4`): **8/8 PASS** across both `3A` and `3B`.
   - Busy `01_40m` timing & RSS (6 slots, `328` decodes vs `v4` `325`): `3A` `6.67s` 1T / `3.43s` 4T / `1.86s` early (max `1.89s`, `186 MiB`); `3B` `10.45s` 1T / `3.50s` 4T / `1.12s` early (max `1.24s`, `369 MiB`).
-Next: ready for user review, merge of `v5-model` to `main`, optional deletion of local `PLAN.md`, and push (when approved).
+Next: merged `v5-model` into `main` (`12d2bbf..9b47ab9`) and archived completed roadmap to `archived/plan_v5.md`.
 
 ## `models/v5` Phase 4.3: full validation & ship-gate pass (`nn_v5`, branch `v5-model`) — done 2026-11-30
 
