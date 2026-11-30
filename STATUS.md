@@ -1,5 +1,22 @@
 # Status and plan (resume here)
 
+## `models/v5` Phase 1 decision gate: `d=192, L=6` selected over `d=192, L=4` (`nn_v5_1b` vs `nn_v5_1b_l4`, branch `v5-model`) — done 2026-11-30
+
+Completed Stage 2 (`10,000` steps, `lr=4e-4`, `13,710 s` = `3.81 h` on Apple M1, `0` sleep events, `7.52 MB` ONNX, `max |onnx - torch| = 2.00e-05`, sign agreement `1.000000`) and full A/B for `d=192, L=4, h=6, ff=576` (`nn_v5_1b_l4`), plus a 1,197-slot training-recordings head-to-head (`c/build/ft8nn_cli` `Accelerate`, 6 workers) comparing `d=192, L=4` vs `d=192, L=6` vs shipped `models/v4` (`d=128, L=4`):
+- **Training recordings (1,197 slots, 10 stations, `jt9` = `15,729`):**
+  - `models/v4` (`nn_v4_cpu`): `19,882` decodes (`117` jt9-only, `ours/jt9 = 1.264`).
+  - `nn_v5_1b_l4` (`d=192 L=4`): `19,948` decodes (**`+66`**, `114` jt9-only, `ours/jt9 = 1.268`, `96%` corrob., `18.1 min`; busy `00_40m`: `5,473`, `29` jt9-only).
+  - **`nn_v5_1b` (`d=192 L=6`):** **`19,966` decodes (`+84` vs `v4`, `+18` vs `L=4`, `114` jt9-only, `ours/jt9 = 1.269`, `96%` corrob., `24.2 min`; busy `00_40m`: `5,499`, `+26` over `L=4`, `23` jt9-only)**.
+- **Full-decoder A/B summary (`nn_v5_1b_l4` vs `nn_v5_1b` vs `models/v4`):**
+  - `noise` (100 slots): `0/998` for all three.
+  - `awgn` 50% / 90%: `v4` `−22.55 / −21.29` · `L=4` `−22.53 / −21.26` (misses `−22.55` gate) · **`L=6` `−22.58 / −21.27`**.
+  - `moderate` Watterson 50%: `v4` `−20.27` · `L=4` `−20.38` (`+0.11 dB`, `1` false `-15 dB` same `000000_000288.wav` `osd`) · **`L=6` `−20.43` (`+0.16 dB`, `1` false same file)**.
+  - `disturbed` Watterson 50%: `v4` `−20.23` · **`L=4` `−20.27` (`+0.04 dB`)** · `L=6` `−20.24` (`+0.01 dB`), both `0` false.
+  - `sets/small.txt` (128 scored slots): `v4` `3,396 / 3,154 / 0` (`1.99 min`) · `L=4` `3,412 / 3,162 / 0` (`2.73 min`) · `L=6` `3,408 / 3,159 / 0` (`3.70 min`).
+  - Synthetic BP (`train.py` eval): `L=6` leads `L=4` on `awgn@-21/-22` (`0.835/0.375` vs `0.828/0.358`), `qrm@-19` (`0.828` vs `0.800`), `cochan@-21` (`0.778` vs `0.730`), and `noise_ee min` (`54.2` vs `46.2`).
+- **Decision:** Advance **`d=192, L=6, h=6, ff=576`** (`2.62M` params, `10.49 MB` ONNX; M1 4T early pass `1.44 s` Accel / `1.22 s` ORT+scr, comfortably inside `1.8 s` target / `2.60 s` WSJT-X window) to Phase 2. Keep `d=192, L=4` as a documented faster fallback.
+Next: **Phase 2** — implement `v5_cfg` (`2A` passband tilt/rolloff, `2B` smooth AGC/QSB envelope, `2C` wider multipath mix, `2D` negative calibration audit) in `ft8nn/synth_bb.py`, `train.py`, and `tests/test_synth_bb.py`, then train **2E** (`runs/v5_cfg`).
+
 ## `models/v5` Phase 1B-L4 Stage 1: `d=192, L=4` weak-signal pretraining (`runs/v5_d192_l4_s1`, branch `v5-model`) — done 2026-11-30
 
 Pretrained `SoftDemod(d=192, L=4, h=6, ff=576)` (`1.88M` params) for `8,000` steps on `--cfg v1` (`lr=8e-4`, cosine decay, `--seed 1`) on the **8-core Apple M1** (`10,756 s` = `2.99 h`, `caffeinate -dims`, `0` Sleep/DarkWake events).
