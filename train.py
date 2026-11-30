@@ -51,6 +51,8 @@ VAL_CHANNELS = {
     "qrmclose": synth_bb.ChannelCfg(fade_p=0.0, qrm_p=1.0, qrm_off=(2.0, 10.0), qrm_rel_db=(0.0, 10.0), drift_p=0.0, df_wide_p=0.0, df_sigma=0.08, dt_sigma=0.4),
     "strong": synth_bb.ChannelCfg(fade_p=0.3, qrm_p=0.5, drift_p=0.0, df_wide_p=0.0, df_sigma=0.08, dt_sigma=0.4),
     "gainburst": synth_bb.ChannelCfg(fade_p=0.0, qrm_p=0.0, drift_p=0.0, df_wide_p=0.0, df_sigma=0.08, dt_sigma=0.4, gainstep_p=0.5, burst_p=0.5),
+    "tilt": synth_bb.ChannelCfg(fade_p=0.0, qrm_p=0.0, drift_p=0.0, df_wide_p=0.0, df_sigma=0.08, dt_sigma=0.4, tilt_p=1.0, tilt_db=12.0, rolloff_frac=0.5),
+    "agc": synth_bb.ChannelCfg(fade_p=0.0, qrm_p=0.0, drift_p=0.0, df_wide_p=0.0, df_sigma=0.08, dt_sigma=0.4, agc_p=1.0, agc_db=(8.0, 14.0), agc_hz=(0.2, 1.5)),
 }
 VAL_SNRS = {
     "awgn": [-20, -21, -22, -23],
@@ -61,11 +63,13 @@ VAL_SNRS = {
     "qrmclose": [-12, -16],
     "strong": [0, 15],
     "gainburst": [-14, 5],
+    "tilt": [-19, -21],
+    "agc": [-19, -21],
 }
 
 
 def make_noise_val(n=512, seed=9999):
-    """Signal-absent validation batches (noise+ghosts, and wrong-Costas 8-FSK) for LLR calibration."""
+    """Signal-absent validation batches (noise+ghosts, wrong-Costas 8-FSK, and tilted+AGC noise) for LLR calibration."""
     np.random.seed(seed)
     torch.manual_seed(seed)
     cfg = synth_bb.ChannelCfg(
@@ -77,7 +81,13 @@ def make_noise_val(n=512, seed=9999):
         snr_lo=-18.0, snr_hi=15.0, qrm_p=0.0, neg_p=1.0, neg_wrong_costas_p=1.0,
     )
     y_wc, _, _, _ = synth_bb.make_batch(n, cfg_wc, "cpu")
-    return {"noise_ee": model.features(y_n), "wc_ee": model.features(y_wc)}
+    cfg_imp = synth_bb.ChannelCfg(
+        snr_lo=-20.0, snr_hi=5.0, qrm_p=0.5, qrm_max=2, qrm_off=(0.0, 60.0),
+        qrm_rel_db=(-5.0, 15.0), burst_p=0.15, neg_p=1.0, neg_wrong_costas_p=0.0,
+        tilt_p=1.0, tilt_db=12.0, rolloff_frac=0.5, agc_p=1.0, agc_db=(8.0, 14.0), agc_hz=(0.2, 1.5),
+    )
+    y_imp, _, _, _ = synth_bb.make_batch(n, cfg_imp, "cpu")
+    return {"noise_ee": model.features(y_n), "wc_ee": model.features(y_wc), "noise_imp_ee": model.features(y_imp)}
 
 
 @torch.no_grad()
@@ -115,7 +125,7 @@ def main():
     ap.add_argument("--workers", type=int, default=6)
     ap.add_argument("--eval-every", type=int, default=500)
     ap.add_argument("--init", default=None, help="checkpoint to fine-tune from")
-    ap.add_argument("--cfg", default="v1", choices=["v1", "v2", "v4"], help="training channel distribution")
+    ap.add_argument("--cfg", default="v1", choices=["v1", "v2", "v4", "v5"], help="training channel distribution")
     ap.add_argument("--eval-only", action="store_true", help="evaluate --init checkpoint on validation sets and exit")
     ap.add_argument("--kind", default="tf", choices=list(model.KINDS), help="tf = SoftDemod (default), conv, gru")
     ap.add_argument("--blocks", type=int, default=5, help="conv: residual blocks")
@@ -156,8 +166,9 @@ def main():
     noise_x = make_noise_val()
 
     def _fmt_ev(ev):
-        parts = [f"{k}: nn {v['nn']:.2f} cl {v['cl']:.2f}" for k, v in ev.items() if k not in ("noise_ee", "wc_ee")]
-        for nk in ("noise_ee", "wc_ee"):
+        noise_keys = ("noise_ee", "wc_ee", "noise_imp_ee")
+        parts = [f"{k}: nn {v['nn']:.2f} cl {v['cl']:.2f}" for k, v in ev.items() if k not in noise_keys]
+        for nk in noise_keys:
             if nk in ev:
                 ne = ev[nk]
                 parts.append(f"{nk}: mean {ne['mean']:.1f} p05 {ne['p05']:.1f} min {ne['min']:.1f}")
@@ -168,7 +179,7 @@ def main():
         print("  eval " + _fmt_ev(ev), flush=True)
         return
 
-    cfg = {"v1": synth_bb.ChannelCfg, "v2": synth_bb.v2_cfg, "v4": synth_bb.v4_cfg}[a.cfg]()
+    cfg = {"v1": synth_bb.ChannelCfg, "v2": synth_bb.v2_cfg, "v4": synth_bb.v4_cfg, "v5": synth_bb.v5_cfg}[a.cfg]()
     if a.noise_bank:
         cfg.real_noise_p = a.real_noise_p
     cfg.trunc_p = a.trunc_p

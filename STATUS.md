@@ -1,5 +1,18 @@
 # Status and plan (resume here)
 
+## `models/v5` Phase 2A–2D: `v5_cfg` passband tilt, AGC pumping & wider multipath (`ft8nn/synth_bb.py`, `train.py`, `tests/test_synth_bb.py`, branch `v5-model`) — done 2026-11-30
+
+Implemented `v5_cfg()` in `ft8nn/synth_bb.py`, exposed `--cfg v5` and new `tilt`, `agc`, and `noise_imp_ee` validation checks in `train.py`, and added unit tests in `tests/test_synth_bb.py` (`4 passed in 1.11s`):
+- **2A (`tilt_p=0.25`, `tilt_db=12.0`, `rolloff_frac=0.3`):** applies linear spectral tilt (`±12 dB` across the 50 Hz FT8 passband) or steep band-edge filter skirts (modelling KiwiSDR `<300 Hz` / `>2700 Hz` rolloff) consistently to the full received baseband (`sig + qrm + noise`, including negative rows).
+- **2B (`agc_p=0.20`, `agc_db=(4.0, 14.0)`, `agc_hz=(0.2, 1.5)`):** applies smooth 2-tone receiver AGC pumping envelopes across the full passband (`sig + qrm + noise`, including negative rows).
+- **2C (`multipath_p=0.35`, `multipath_delay_max=0.8` = `4.0 ms`):** wider 2-ray Watterson multipath mix (up from `0.25` / `3.0 ms`), keeping `costas_att_p=0.0` and `random_data=True`.
+- **2D (`neg_p=0.06`, `neg_wrong_costas_p=0.25`):** negative-row calibration extended to tilted + AGC-pumped noise (`noise_imp_ee`).
+- **Baseline eval on the new channels (`train.py --eval-only`) exposed major blind spots in both `models/v4` and `1B` (`d=192, L=6`):**
+  - `tilt@-19 / -21`: `v4` `0.80 / 0.55`, `1B` `0.80 / 0.56` (`−0.28` drop vs clean `awgn@-21` `0.835`);
+  - `agc@-19 / -21`: `v4` `0.98 / 0.26`, `1B` `0.99 / 0.38` (`−0.45` drop vs clean `awgn@-21` `0.835`);
+  - `noise_imp_ee` (`mean / p05 / min`): `v4` `79.3 / 73.2 / 63.7`, `1B` `82.4 / 74.9 / 66.6`.
+Next: **Phase 2E** — train `runs/v5_cfg` (`d=192, L=6, h=6, ff=576`, initialized from `runs/v5_d192_l6_s1/model.pt`, `10,000` steps, `lr=4e-4`, `--cfg v5 --noise-bank data/noise/train_bank_v4.npy --real-noise-p 0.5 --seed 1`, est. ~5.7 h on Apple M1), then A/B against `nn_v5_1b` and `models/v4`.
+
 ## `models/v5` Phase 1 decision gate: `d=192, L=6` selected over `d=192, L=4` (`nn_v5_1b` vs `nn_v5_1b_l4`, branch `v5-model`) — done 2026-11-30
 
 Completed Stage 2 (`10,000` steps, `lr=4e-4`, `13,710 s` = `3.81 h` on Apple M1, `0` sleep events, `7.52 MB` ONNX, `max |onnx - torch| = 2.00e-05`, sign agreement `1.000000`) and full A/B for `d=192, L=4, h=6, ff=576` (`nn_v5_1b_l4`), plus a 1,197-slot training-recordings head-to-head (`c/build/ft8nn_cli` `Accelerate`, 6 workers) comparing `d=192, L=4` vs `d=192, L=6` vs shipped `models/v4` (`d=128, L=4`):

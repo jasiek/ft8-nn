@@ -71,3 +71,36 @@ def test_v4_cfg_augmentations():
     p_costas = np.mean([np.abs(fe.symbol_spectra(y_ca[i].numpy(), 100)[ft8.SYNC_POS[0] : ft8.SYNC_POS[0] + 7, ft8.COSTAS]).mean() ** 2 for i in range(16)])
     p_data = np.mean([np.abs(fe.symbol_spectra(y_ca[i].numpy(), 100)[ft8.DATA_POS, t_ca[i].numpy()[ft8.DATA_POS]]).mean() ** 2 for i in range(16)])
     assert p_costas < 0.05 * p_data
+
+
+def test_v5_cfg_augmentations():
+    torch.manual_seed(0)
+    np.random.seed(0)
+    cfg = synth_bb.v5_cfg()
+    y, bits, snr, tones = synth_bb.make_batch(64, cfg, "cpu")
+    assert y.shape == (64, synth_bb.NBB) and y.dtype == torch.complex64
+    assert bits.shape == (64, 174) and tones.shape == (64, 79)
+    assert torch.isfinite(y.real).all() and torch.isfinite(y.imag).all()
+
+    # Passband tilt/rolloff creates measurable spectral imbalance across tones while staying finite
+    cfg_tl = synth_bb.ChannelCfg(df_sigma=0, df_wide_p=0, dt_sigma=0, drift_p=0, fade_p=0, qrm_p=0,
+                                 tilt_p=1.0, tilt_db=12.0, rolloff_frac=0.5)
+    y_tl, _, _, _ = synth_bb.make_batch(32, cfg_tl, "cpu", snr=-200.0)
+    Z_tl = np.stack([np.abs(fe.symbol_spectra(y_tl[i].numpy(), 100)[:, :8]) ** 2 for i in range(32)])
+    # Compare tone 0 vs tone 7 average power per row: tilted/rolled rows should differ substantially
+    ratios = np.abs(np.log10((Z_tl[:, :, 7].mean(1) + 1e-9) / (Z_tl[:, :, 0].mean(1) + 1e-9)))
+    assert ratios.mean() > 0.25 and torch.isfinite(y_tl.real).all()
+
+    # Smooth receiver AGC pumping creates substantial time-domain envelope variation across the frame
+    cfg_ag = synth_bb.ChannelCfg(df_sigma=0, df_wide_p=0, dt_sigma=0, drift_p=0, fade_p=0, qrm_p=0,
+                                 agc_p=1.0, agc_db=(10.0, 14.0), agc_hz=(0.3, 1.2))
+    y_ag, _, _, _ = synth_bb.make_batch(32, cfg_ag, "cpu", snr=-200.0)
+    Z_ag = np.stack([np.abs(fe.symbol_spectra(y_ag[i].numpy(), 100)[:, :8]).mean(1) ** 2 for i in range(32)])
+    p90 = np.percentile(Z_ag, 90, axis=1)
+    p10 = np.percentile(Z_ag, 10, axis=1)
+    assert np.mean(10 * np.log10((p90 + 1e-9) / (p10 + 1e-9))) > 8.0
+
+    # Negative rows under tilt + AGC must keep neutral targets (0.5)
+    cfg_ni = synth_bb.ChannelCfg(neg_p=1.0, qrm_p=0.5, qrm_max=2, tilt_p=1.0, agc_p=1.0)
+    y_ni, bits_ni, _, _ = synth_bb.make_batch(16, cfg_ni, "cpu")
+    assert torch.all(bits_ni == 0.5) and torch.isfinite(y_ni.real).all()

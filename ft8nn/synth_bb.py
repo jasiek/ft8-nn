@@ -108,6 +108,12 @@ class ChannelCfg:
     costas_att_db: tuple = (3.0, 20.0)  # Costas attenuation range, dB
     neg_p: float = 0.0  # prob. of signal-absent / off-aligned ghost / wrong-Costas row (target bits = 0.5 -> LLR 0)
     neg_wrong_costas_p: float = 0.25  # fraction of neg rows carrying a random wrong-Costas 8-FSK signal
+    tilt_p: float = 0.0  # prob. of passband spectral tilt or band-edge rolloff across the baseband window
+    tilt_db: float = 12.0  # max linear spectral slope across 50 Hz FT8 passband, dB
+    rolloff_frac: float = 0.3  # fraction of tilted rows using a steep band-edge filter skirt (<300/>2700 Hz)
+    agc_p: float = 0.0  # prob. of smooth receiver AGC pumping / continuous QSB envelope on full passband
+    agc_db: tuple = (4.0, 14.0)  # peak-to-centre AGC envelope swing range, dB
+    agc_hz: tuple = (0.2, 1.5)  # AGC envelope modulation frequency range, Hz
 
 
 def v2_cfg():
@@ -134,6 +140,24 @@ def v4_cfg():
         multipath_p=0.25, multipath_delay_max=0.6,
         costas_att_p=0.0,
         neg_p=0.05, neg_wrong_costas_p=0.25,
+    )
+
+
+def v5_cfg():
+    """Training distribution v5: v4 plus passband spectral tilt / band-edge rolloff (KiwiSDR
+    <300 / >2700 Hz filter skirts), smooth receiver AGC pumping across the full passband, wider
+    2-ray HF multipath (up to 4.0 ms), and slightly stronger negative-row calibration (applied
+    under tilted/AGC-pumped noise as well)."""
+    return ChannelCfg(
+        snr_lo=-27.0, snr_hi=-14.0, strong_p=0.3, strong_hi=25.0,
+        df_sigma=0.08, df_wide_p=0.08, df_wide=0.8, dt_sigma=0.4,
+        qrm_p=0.5, qrm_max=3, qrm_off=(0.0, 60.0), qrm_rel_db=(-10.0, 20.0),
+        gainstep_p=0.15, burst_p=0.15,
+        multipath_p=0.35, multipath_delay_max=0.8,
+        costas_att_p=0.0,
+        neg_p=0.06, neg_wrong_costas_p=0.25,
+        tilt_p=0.25, tilt_db=12.0, rolloff_frac=0.3,
+        agc_p=0.20, agc_db=(4.0, 14.0), agc_hz=(0.2, 1.5),
     )
 
 
@@ -317,6 +341,51 @@ def make_batch(B, cfg: ChannelCfg, device, snr=None, payload_bits=None, noise_ba
     if real is not None and real.any():
         pick = np.random.randint(0, len(noise_bank), int(real.sum()))
         y[real] = y[real] + torch.from_numpy(np.asarray(noise_bank[np.sort(pick)])).to(device)
+    if cfg.tilt_p > 0:
+        # Passband spectral tilt (linear dB slope) or steep band-edge rolloff (KiwiSDR <300 / >2700 Hz skirts)
+        # applied consistently to the whole received passband (signal + QRM + noise, including negative rows).
+        tl = torch.rand(B, device=device) < cfg.tilt_p
+        if tl.any():
+            n_tl = int(tl.sum())
+            f_hz = torch.fft.fftfreq(NBB, 1.0 / fe.FS_BB, device=device)  # (-100..+100 Hz)
+            fc = 3.5 * ft8.TONE_SPACING  # 21.875 Hz, centre of the 8 FT8 tones (0..43.75 Hz)
+            in_tones = (f_hz >= -3.125) & (f_hz <= 7.5 * ft8.TONE_SPACING)
+            slope = U(-cfg.tilt_db, cfg.tilt_db, n_tl)
+            gain_db = slope[:, None] * ((f_hz[None, :] - fc) / 50.0)
+            is_roll = torch.rand(n_tl, device=device) < cfg.rolloff_frac
+            if is_roll.any():
+                low_edge = torch.rand(n_tl, device=device) < 0.5
+                f_cut = torch.where(low_edge, U(0.0, 22.0, n_tl), U(22.0, 44.0, n_tl))
+                steep = U(20.0, 40.0, n_tl) / 25.0  # dB per Hz outside f_cut
+                dist = torch.where(
+                    low_edge[:, None],
+                    (f_cut[:, None] - f_hz[None, :]).clamp(min=0.0),
+                    (f_hz[None, :] - f_cut[:, None]).clamp(min=0.0),
+                )
+                roll_db = -(steep[:, None] * dist).clamp(max=24.0)
+                gain_db = torch.where(is_roll[:, None], roll_db, gain_db)
+            H = 10.0 ** (gain_db.clamp(-24.0, 24.0) / 20.0)
+            H = H / H[:, in_tones].pow(2).mean(1, keepdim=True).sqrt().clamp(min=1e-4)
+            Y_tl = torch.fft.fft(y[tl]) * H * band_mask(device)[None, :]
+            y = y.clone()
+            y[tl] = torch.fft.ifft(Y_tl)
+    if cfg.agc_p > 0:
+        # Smooth receiver AGC pumping / continuous QSB envelope across the entire passband (signal + noise)
+        ag = torch.rand(B, device=device) < cfg.agc_p
+        if ag.any():
+            n_ag = int(ag.sum())
+            t = torch.arange(NBB, device=device, dtype=torch.float32) / fe.FS_BB
+            f1 = U(*cfg.agc_hz, n_ag)[:, None]
+            f2 = U(*cfg.agc_hz, n_ag)[:, None]
+            p1 = U(0.0, 2 * math.pi, n_ag)[:, None]
+            p2 = U(0.0, 2 * math.pi, n_ag)[:, None]
+            wave = 0.65 * torch.sin(2 * math.pi * f1 * t[None, :] + p1) + 0.35 * torch.sin(2 * math.pi * f2 * t[None, :] + p2)
+            wave = wave / wave.abs().amax(dim=1, keepdim=True).clamp(min=1e-4)
+            amp_db = U(*cfg.agc_db, n_ag)[:, None]
+            env = 10.0 ** (amp_db * wave / 20.0)
+            env = env / env.pow(2).mean(1, keepdim=True).sqrt()
+            y = y.clone()
+            y[ag] = y[ag] * env
     if cfg.trunc_p > 0:
         # the audio ends at a random point of the frame and is zero after it, as the decoder sees an early pass;
         # the band mask again, because the front end's band selection also rings at the cut
