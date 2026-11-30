@@ -1,6 +1,6 @@
 # `ft8nn_sidecar` — this decoder inside WSJT-X
 
-`ft8nn_sidecar` makes WSJT-X decode FT8 with this project's decoder (`libft8nn`, `models/v4`)
+`ft8nn_sidecar` makes WSJT-X decode FT8 with this project's decoder (`libft8nn`, `models/v5`)
 instead of its own `jt9`. It is WSJT-X's *external FT8 decoder*: a long-running process that WSJT-X
 starts at startup and hands each FT8 decode pass to. WSJT-X then turns the answers into `jt9` output
 lines and runs them through its usual path, so nothing downstream notices — false-decode filtering,
@@ -57,7 +57,7 @@ shared memory here (`json.h` is a 200-line reader for the handful of fields we u
 ## Using it with WSJT-X
 
 ```bash
-WSJTX_FT8_DECODER="$HOME/github/ft8-nn/wsjtx/build/ft8nn_sidecar --model $HOME/github/ft8-nn/models/v4/ft8nn.onnx" \
+WSJTX_FT8_DECODER="$HOME/github/ft8-nn/wsjtx/build/ft8nn_sidecar --model $HOME/github/ft8-nn/models/v5/ft8nn.onnx" \
   /Applications/wsjtx.app/Contents/MacOS/wsjtx
 ```
 
@@ -66,11 +66,11 @@ pipes in a wrapper script. On macOS, an app started from Finder or the Dock sees
 environment, so either start WSJT-X from a terminal as above or
 
 ```bash
-launchctl setenv WSJTX_FT8_DECODER "$HOME/github/ft8-nn/wsjtx/build/ft8nn_sidecar --model $HOME/github/ft8-nn/models/v4/ft8nn.onnx"
+launchctl setenv WSJTX_FT8_DECODER "$HOME/github/ft8-nn/wsjtx/build/ft8nn_sidecar --model $HOME/github/ft8-nn/models/v5/ft8nn.onnx"
 ```
 
 and restart the app. Without `--model`, `$FT8NN_MODEL` is used, then `ft8nn.onnx` next to the
-binary, in `$WSJTX_DATA_DIR` or `$WSJTX_SHARE_DIR` (WSJT-X exports both), or in `../models/v4` (falling back to `../models/v3`) of a
+binary, in `$WSJTX_DATA_DIR` or `$WSJTX_SHARE_DIR` (WSJT-X exports both), or in `../models/v5` (falling back to `../models/v4` / `../models/v3`) of a
 source tree. If no model can be opened the process exits at once: WSJT-X logs that, says so in the
 status bar and falls back to its own `jt9`, which is more useful than a session that decodes nothing.
 
@@ -86,21 +86,21 @@ per WSJT-X pass (`seq 7:   decoder pass 0: 28 decode(s) sent at 2.41 s` …
   so an early pass must be done before the final request. The 11.8 s request gets a short early
   pass (`ft8nn_decode_early`: two subtraction passes on the audio so far, unscaled `max_cand = 600`,
   no co-channel, 3×3 refinement, Chase, repeat, or `post_pass` stage, and no CQ a-priori or OSD
-  stages that made false decodes on cut signals): on busy 40 m (`~54` decodes/slot, idle **8-core
-  Apple M1**'s 4 performance cores, `models/v4`) it takes **0.80 s** (`0.84 s` max; `0.62 s` with
+  stages that made false decodes on cut signals): on busy 40 m (`~55` decodes/slot, idle **8-core
+  Apple M1**'s 4 performance cores, `models/v5`) it takes **1.86 s** (`1.89 s` max; **1.12 s** with
   the ORT pre-screener on Linux/Windows) and reports ~78% of the slot's decodes, its first ones
   ~0.2 s after the request. The 13.5 s request is answered at once with nothing. The final pass
-  (`ft8nn_decode_final`) subtracts the early decodes first and reports only what it adds (`1.85 s`
-  combined early + final per busy slot on the M1, ~1.8× faster on the M4 mini).
+  (`ft8nn_decode_final`) subtracts the early decodes first and reports only what it adds (`3.95 s`
+  combined early + final per busy slot on the M1, `3.49 s` under ORT + screener, ~1.8× faster on the M4 mini).
   An early pass that took longer than the 2.6 s until the final request is logged. `--no-early`
   answers early requests with no decodes, as before. A period whose start time is unknown gets no
   early pass (its final pass could not be matched to it).
 - **Decode speed matters.** WSJT-X gives up on a request after 15 s for FT8, and the next period's
-  request arrives at the same time. A decode uses every performance core: on busy 40 m (`~54`
-  decodes per slot, `models/v4` on the idle 8-core Apple M1's 4 performance cores) the first
+  request arrives at the same time. A decode uses every performance core: on busy 40 m (`~55`
+  decodes per slot, `models/v5` on the idle 8-core Apple M1's 4 performance cores) the first
   decodes reach WSJT-X ~0.2–0.3 s after the request and a full single-shot slot finishes in
-  **1.61 s** (`1.72 s` max; `3.94 s` on 1 thread, `1.83 s` 4T under cross-platform ORT + screener;
-  ~1.8× faster on the M4 mini). Watch the `-v` timings — a pass that
+  **3.43 s** (`3.58 s` max; `6.67 s` on 1 thread, `3.50 s` 4T under cross-platform ORT + screener;
+  ~1.8× faster on the M4 mini; `models/v4` remains available if lower CPU is preferred). Watch the `-v` timings — a pass that
   overran is reported on stderr, and so in the WSJT-X log.
 - **Re-decodes are honoured.** When the user clicks Decode, WSJT-X sends `samples: 0`, meaning "the
   audio you were sent last, again"; we keep the last period's samples for that.
@@ -131,7 +131,7 @@ per WSJT-X pass (`seq 7:   decoder pass 0: 28 decode(s) sent at 2.41 s` …
 ## Other ways to run it
 
 ```bash
-wsjtx/build/ft8nn_sidecar --model models/v4/ft8nn.onnx slot1.wav slot2.wav   # like 'jt9 -8 file.wav'
+wsjtx/build/ft8nn_sidecar --model models/v5/ft8nn.onnx slot1.wav slot2.wav   # like 'jt9 -8 file.wav'
 ```
 
 With `.wav` files on the command line it decodes those instead of talking to WSJT-X, printing the

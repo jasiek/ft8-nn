@@ -6,10 +6,10 @@ import pytest
 # before onnxruntime is imported: no usage telemetry to Microsoft (c/src/decode.c)
 os.environ.setdefault("ORT_DISABLE_TELEMETRY", "1")
 
-CKPT = Path(__file__).resolve().parents[1] / "models/v4/model.pt"
+CKPT = Path(__file__).resolve().parents[1] / "models/v5/model.pt"
 
 
-@pytest.mark.skipif(not CKPT.exists(), reason="models/v4/model.pt not present")
+@pytest.mark.skipif(not CKPT.exists(), reason="models/v5/model.pt not present")
 def test_onnx_export_matches_torch(tmp_path):
     pytest.importorskip("onnxruntime")
     import sys

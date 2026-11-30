@@ -18,7 +18,7 @@ DECODER=${DECODER:-ft8nn_py}
 W=${WORKERS:-6}
 L=data/logs/$TAG; mkdir -p "$L"
 
-uv run python bench/run_ours.py data/bench/noise --model models/v4/model.pt --also-classical \
+uv run python bench/run_ours.py data/bench/noise --model models/v5/model.pt --also-classical \
     --tag "$TAG" --workers "$W" "$@" > "$L/noise.log" 2>&1
 V="$V" uv run python tools/run_set.py --set "$SET" --decoder "$DECODER" --tag "$TAG" \
     --workers "$W" --verify --list -- "$@" > "$L/set_${SET}.txt" 2>&1

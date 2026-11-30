@@ -334,7 +334,7 @@ def main():
     ap.add_argument("--tag", default=None, help="output tag (default: decoder name)")
     ap.add_argument("--out", default=None, help="output root (default: data/val/<set>)")
     ap.add_argument("--exe", default=None, help="decoder binary override")
-    ap.add_argument("--model", default=None, help="model path (ft8nn: models/v4/ft8nn.onnx; ft8nn_py: models/v4/model.pt)")
+    ap.add_argument("--model", default=None, help="model path (ft8nn: models/v5/ft8nn.onnx; ft8nn_py: models/v5/model.pt)")
     ap.add_argument("--workers", type=int, default=6)
     ap.add_argument("--verify", action="store_true", help="score with collect/verify.py after decoding")
     ap.add_argument("--verify-only", action="store_true", help="skip decoding; only run collect/verify.py")
@@ -357,7 +357,7 @@ def main():
               f"decoder={a.decoder} (tag={tag}), {a.workers} workers", flush=True)
 
         if a.decoder == "ft8nn_py":
-            model = a.model or os.path.join(REPO, "models", "v4", "model.pt")
+            model = a.model or os.path.join(REPO, "models", "v5", "model.pt")
             t0 = time.time()
             wall, tot_dec, blocks = run_ft8nn_py(jobs, out_root, tag, model, a.workers, a.extra)
             cpu_s = 0.0
@@ -365,7 +365,7 @@ def main():
         else:
             if a.decoder == "ft8nn":
                 exe = a.exe or os.path.join(REPO, "c", "build", "ft8nn_cli")
-                model = a.model or os.path.join(REPO, "models", "v4", "ft8nn.onnx")
+                model = a.model or os.path.join(REPO, "models", "v5", "ft8nn.onnx")
             elif a.decoder == "jt9":
                 exe = find_jt9(a.exe)
                 model = None

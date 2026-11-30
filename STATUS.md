@@ -1,5 +1,22 @@
 # Status and plan (resume here)
 
+## Ship `models/v5` (`SoftDemod` `d=192, L=6, h=6, ff=576`, `v5_cfg`, branch `v5-model`) — done 2026-11-30
+
+*Autonomous branch loop on `v5-model` complete; back to asking before every commit and push.*
+
+Saved shipped artifacts to `models/v5/{model.pt,ft8nn.onnx,screener.pt,screener.onnx,log.json}` (`2.62M` params, `10.49 MB` ONNX + `230 KB` companion `screener.onnx`, keeping `models/v4/` intact as baseline/fast fallback), updated defaults and docs across `tools/{ab_run2.sh,validate_full.sh,run_set.py,golden_c.py,ci_smoke.py,train_screener.py}`, `tests/{test_onnx.py,test_search_range.py}`, `wsjtx/{ft8nn_sidecar.cpp,test_sidecar.sh,README.md}`, `CLAUDE.md`, and `README.md`, rebuilt `wsjtx/build/ft8nn_sidecar`, and passed all final verification checks on the **8-core Apple M1**:
+- **`wsjtx/test_sidecar.sh` (`models/v5/ft8nn.onnx`):** all 8 checks PASS (`159` plain, `161` live sequence, `36` early pass, `37` re-decode).
+- **`tools/ci_smoke.py`:** `51/51` C == Python PASS for default `3A` (`models/v5`), `3B` (`FT8NN_BACKEND=ort FT8NN_SCREENER=1`), and `--model random`.
+- **`uv run pytest -q`:** **`145 passed, 17 skipped`**.
+- **Summary of `models/v5` vs shipped `models/v4` (`nn_v5` vs `nn_v4`, Apple M1, `0` sleep events):**
+  - `sets/third.txt` (2,120 scored slots, unseen sites): **`66,408` decodes (`+489`, `+0.74%`, `+24.5%` vs `jt9`)**, **`62,252` confirmed (`+434`, `95.4%`)**, **`4` `unconf` (`0` actual false = `0.000%`, down from `2`)**, **`7,575` exclusives (`4,876` `xconf-strict`)**; pairwise `v4` vs `v5`: `1,033` `v5`-only (`868` conf / `165` active / **`0` unconf**) vs `551` `v4`-only (`463` conf / `86` active / `2` unconf).
+  - `sets/small.txt` (128 scored slots): **`3,420 / 3,169 / 0`** (`+24 / +15 / 0`; `100.00%` `3A == 3B` parity).
+  - Training recordings (1,197 slots): **`19,963`** (`+81`, `jt9-only 117 → 115`, `ours/jt9 = 1.269`).
+  - Synthetic thresholds & noise (`0` false everywhere): AWGN **`−22.58 / −21.28 dB`** (`+0.03 dB`), Moderate Watterson **`−20.46 dB`** (`+0.19 dB`), Disturbed Watterson **`−20.28 dB`** (`+0.05 dB`), `noise` `0/998`, `noise10k` **`0/10,000`**.
+  - Golden C == Python (`MallocScribble=1`, `--threads 4`): **8/8 PASS** across both `3A` and `3B`.
+  - Busy `01_40m` timing & RSS (6 slots, `328` decodes vs `v4` `325`): `3A` `6.67s` 1T / `3.43s` 4T / `1.86s` early (max `1.89s`, `186 MiB`); `3B` `10.45s` 1T / `3.50s` 4T / `1.12s` early (max `1.24s`, `369 MiB`).
+Next: ready for user review, merge of `v5-model` to `main`, optional deletion of local `PLAN.md`, and push (when approved).
+
 ## `models/v5` Phase 4.3: full validation & ship-gate pass (`nn_v5`, branch `v5-model`) — done 2026-11-30
 
 Completed the full Phase 4.3 validation suite for `runs/v5_cfg` (`SoftDemod(d=192, L=6, h=6, ff=576)` `2.62M` params + `Screener(d=48, L=1, ff=144)` `53k` params) on the **8-core Apple M1** (`caffeinate -dims`, `0` Sleep/DarkWake events):

@@ -17,7 +17,7 @@ commands, and past decisions; the numbered plan further down is historical). `RE
 - Don't build or compile third-party C without asking. On macOS `c/src/nn_accel.c` runs `SoftDemod` via Apple
   `-framework Accelerate` (`cblas_sgemm` AMX) with ONNX Runtime fallback; elsewhere (Linux/Windows, or
   `FT8NN_BACKEND=ort` on macOS) keep ONNX Runtime (the official build from `tools/get_onnxruntime.sh`; Homebrew's is
-  2.3x slower) paired with `models/v4/screener.onnx`. The FFT and everything else in `c/` is our own code.
+  2.3x slower) paired with `models/v5/screener.onnx`. The FFT and everything else in `c/` is our own code.
 
 ## Data and evaluation rules
 
@@ -29,7 +29,7 @@ commands, and past decisions; the numbered plan further down is historical). `RE
   Accept a change with `tools/ab_run2.sh TAG` (`SET=small` quick check, `SET=third` before committing: decodes and
   confirmed `slot + xconf` up, `unconf` not up, noise 0 false), then `tools/validate_full.sh TAG` (`sets/third.txt`,
   training recordings, AWGN, all golden tests).
-- `models/v4` is the shipped model (`models/v3` is kept as its starting point). New trainings write to `runs/`
+- `models/v5` is the shipped model (`d=192, L=6, h=6, ff=576`, `2.62M` params; `models/v4` is kept as baseline/fast fallback). New trainings write to `runs/`
   (gitignored). Retraining moves unconfirmed decodes by several (1 vs 5 for the same recipe), so a new network
   needs the AP/OSD gates re-checked; judge false decodes on `sets/third.txt` (or `full.txt`) and `data/bench/noise10k`.
 - The data repos (Git LFS) share 10 GiB/month of download bandwidth: avoid needless full clones.

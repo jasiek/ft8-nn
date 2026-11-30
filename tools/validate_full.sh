@@ -7,10 +7,10 @@
 #   tools/validate_full.sh nn_v4_xx [decoder flags for the Python bench scripts]
 #
 # Pass if: third-set decodes and confirmed (slot + xconf) rise and unconf does not; training decodes do not drop;
-# AWGN 50% not worse (−22.55 dB as of nn_v4); every golden line says identical. Then set tools/golden_c.py's
+# AWGN 50% not worse (−22.58 dB as of nn_v5); every golden line says identical. Then set tools/golden_c.py's
 # default --tag, update STATUS.md, commit.
 # Env: V, T (validation set dir, training recordings dir), SET (default third), WORKERS (default 6),
-# ONNX (C-side model of the golden tests, default models/v4/ft8nn.onnx). Logs: data/logs/<tag>/.
+# ONNX (C-side model of the golden tests, default models/v5/ft8nn.onnx). Logs: data/logs/<tag>/.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 TAG=$1; shift
@@ -20,7 +20,7 @@ SET=${SET:-third}
 W=${WORKERS:-6}
 G=${ONNX:+--onnx $ONNX}
 L=data/logs/$TAG; mkdir -p "$L"
-M="--model models/v4/model.pt --also-classical --tag $TAG --workers $W"
+M="--model models/v5/model.pt --also-classical --tag $TAG --workers $W"
 step() { echo "[$(date +%H:%M)] $*"; }
 
 step "validation set ($SET)"; V="$V" uv run python tools/run_set.py --set "$SET" --decoder ft8nn_py \

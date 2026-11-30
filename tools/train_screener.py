@@ -1,8 +1,8 @@
-"""Train the lightweight SoftDemod pre-screener (models/v4/screener.pt, model.Screener).
+"""Train the lightweight SoftDemod pre-screener (models/v5/screener.pt, model.Screener).
 
-  uv run python tools/train_screener.py --teacher models/v4/model.pt \
-      --rec datasets/ft8-training-data/recordings --dec data/real --tag nn_v4_cpu \
-      --noise-bank data/noise/train_bank_v4.npy --out models/v4/screener.pt
+  uv run python tools/train_screener.py --teacher models/v5/model.pt \
+      --rec datasets/ft8-training-data/recordings --dec data/real --tag nn_v5 \
+      --noise-bank data/noise/train_bank_v4.npy --out models/v5/screener.pt
 
 Extracts multi-pass candidate features and exact teacher expected-bit-error targets (v4_ee) from the
 training recordings ONLY (never validation runs 1-4), augments with synthetic v4_cfg + truncated early-pass
@@ -73,12 +73,12 @@ def _extract_slot(args):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--teacher", default="models/v4/model.pt")
+    ap.add_argument("--teacher", default="models/v5/model.pt")
     ap.add_argument("--rec", default="datasets/ft8-training-data/recordings")
     ap.add_argument("--dec", default="data/real")
-    ap.add_argument("--tag", default="nn_v4_cpu")
+    ap.add_argument("--tag", default="nn_v5")
     ap.add_argument("--noise-bank", default="data/noise/train_bank_v4.npy")
-    ap.add_argument("--out", default="models/v4/screener.pt")
+    ap.add_argument("--out", default="models/v5/screener.pt")
     ap.add_argument("--d", type=int, default=48)
     ap.add_argument("--layers", type=int, default=1)
     ap.add_argument("--ff", type=int, default=144)
