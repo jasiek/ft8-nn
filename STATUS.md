@@ -1,5 +1,15 @@
 # Status and plan (resume here)
 
+## `models/v5` Phase 1B-L4 Stage 1: `d=192, L=4` weak-signal pretraining (`runs/v5_d192_l4_s1`, branch `v5-model`) — done 2026-11-30
+
+Pretrained `SoftDemod(d=192, L=4, h=6, ff=576)` (`1.88M` params) for `8,000` steps on `--cfg v1` (`lr=8e-4`, cosine decay, `--seed 1`) on the **8-core Apple M1** (`10,756 s` = `2.99 h`, `caffeinate -dims`, `0` Sleep/DarkWake events).
+- Captures virtually all of `d=192, L=6`'s Stage 1 scaling gain at **31% lower inference CPU cost** (`0.807` vs `1.177 ms/hyp` Accel):
+  - `awgn@-20 / -21 / -22 / -23`: **`0.9825 / 0.8650 / 0.3900 / 0.0325`** (BCE `0.2116` at `-21` vs `L=6` `0.2101`);
+  - `fade1Hz@-17 / -19 / -21`: **`0.8950 / 0.6250 / 0.1650`** (ahead of `L=6` `0.6200 / 0.1600` at `-19/-21`);
+  - `multipath@-17 / -19 / -21`: **`0.7950 / 0.4850 / 0.1950`** (tied/ahead of `L=6` `0.4850 / 0.1900`);
+  - `qrm@-19 / -21`: **`0.7875 / 0.4775`**, `cochan@-21`: **`0.7775`**.
+Next: **Phase 1B-L4 Stage 2** (`runs/v5_d192_l4`, `--init runs/v5_d192_l4_s1/model.pt --cfg v4 --noise-bank data/noise/train_bank_v4.npy --real-noise-p 0.5 --steps 10000 --lr 4e-4 --seed 1`, est. ~3.7 h on M1), then ONNX export & full A/B (`sets/small.txt`, `noise`, `awgn`, `moderate`, `disturbed`) to decide between `L=4` and `L=6`.
+
 ## `models/v5` Phase 1B: `d=192, L=6` Stage 2 + off-air & synthetic A/B (`runs/v5_d192_l6`, tag `nn_v5_1b`, branch `v5-model`) — done 2026-11-30
 
 Completed Stage 2 fine-tuning of `SoftDemod(d=192, L=6, h=6, ff=576)` (`2.62M` params, `10.49 MB` ONNX, `max |onnx - torch| = 3.30e-05`, sign agreement `1.000000`) from `runs/v5_d192_l6_s1/model.pt` (`10,000` steps, `lr=4e-4`, `--cfg v4 --noise-bank data/noise/train_bank_v4.npy --real-noise-p 0.5 --seed 1`, `20,227 s` = `5.62 h` on the **8-core Apple M1**, `caffeinate -dims`, `0` Sleep/DarkWake events) and ran full A/B evaluation vs shipped `models/v4` (`d=128, L=4`):
