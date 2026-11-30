@@ -1,5 +1,26 @@
 # Status and plan (resume here)
 
+## `models/v5` Phase 4.3: full validation & ship-gate pass (`nn_v5`, branch `v5-model`) — done 2026-11-30
+
+Completed the full Phase 4.3 validation suite for `runs/v5_cfg` (`SoftDemod(d=192, L=6, h=6, ff=576)` `2.62M` params + `Screener(d=48, L=1, ff=144)` `53k` params) on the **8-core Apple M1** (`caffeinate -dims`, `0` Sleep/DarkWake events):
+- **Off-air v2 validation set (`sets/third.txt`, 265 blocks / 2,120 scored slots across all 11 unseen runs `r02, r05–r14`, `66.01 min` wall, 6 workers, pooled with `jt9,jtdx,jtdx_deep,ft8lib`):**
+  - **`66,408` decodes** (**`+489` (`+0.74%`)** vs `models/v4` `65,919`; **`+24.5%`** vs `jt9` `53,322`, **`+17.2%`** vs `jtdx` `56,642`, **`+11.9%`** vs `jtdx_deep` `59,340`);
+  - **`62,252` confirmed (`95.4%`)** (**`+434` (`+0.70%`)** vs `models/v4` `61,818`; **`+22.8%`** vs `jt9`, **`+15.2%`** vs `jtdx`, **`+10.4%`** vs `jtdx_deep`);
+  - **`4` `unconf`** (down from `6` in `v4`; all 4 are the exact 4 genuine multi-decoder on-air signals already verified in `STATUS.md`: `CQ D01GMW JO31`, `CQ DX IN80CE`, `<UA1AAP> R8QBH/1`, `DL1NB JO30` → **`0` actual false decodes out of `66,408` = `0.000%`**, down from `2` in `v4`);
+  - **`7,575` exclusives** vs all 4 competitors (`+473` vs `v4` `7,102`), of which **`4,876` (`64.4%`)** are **`xconf-strict`** (`+286` vs `v4` `4,590`).
+- **Training recordings (1,197 slots, 10 stations, `jt9` = `15,729`):** **`19,963` decodes** (**`+81`** vs `models/v4` `19,882`, `jt9-only 117 → 115`, `ours/jt9 = 1.269`, `96%` corroborated, `23.2 min` wall).
+- **Synthetic thresholds & noise false-decode tests (`0` false everywhere):**
+  - `data/bench/noise` (100 slots): **`0 / 998` false** (`3A` & `3B`);
+  - `data/bench/noise10k` (10,000 pure-noise slots, `seed 19`, `320.6 s`): **`0 / 10,000` false**;
+  - `data/bench/awgn` (`seed 1`): 50% **`−22.58 dB`** (`+0.03 dB` vs `v4` `−22.55`, `+1.27 dB` vs `jt9` `−21.31`) / 90% **`−21.28 dB`**, `0` false;
+  - `data/bench/moderate` (`0.5 Hz / 1 ms`, `seed 2`): 50% **`−20.46 dB`** (`+0.19 dB` vs `v4` `−20.27`, `+1.06 dB` vs `jt9` `−19.40`) / 90% **`−17.65 dB`**, `0` false;
+  - `data/bench/disturbed` (`1.0 Hz / 2 ms`, `seed 3`): 50% **`−20.28 dB`** (`+0.05 dB` vs `v4` `−20.23`, `+1.09 dB` vs `jt9` `−19.19`) / 90% **`−18.14 dB`**, `0` false.
+- **Golden C == Python (`MallocScribble=1 MallocPreScribble=1`, `--threads 4`):** **8 / 8 PASS** (100% identical payload & fields) for **both `3A` (`Accelerate`) and `3B` (`FT8NN_BACKEND=ort` + `FT8NN_SCREENER=1`)**: `00_40m` `876/876`, `08_80m` `647/647`, unseen `r07/00_40m --stream` `1,496/1,496`, `awgn` (60 files) `426/426`.
+- **Busy-slot timing & peak RSS (6 slots of `01_40m`, `328` decodes vs `v4` `325`, `100%` `3A == 3B` parity, Apple M1):**
+  - `3A` (`Accelerate` AMX): `6.665 s/slot` 1T (`141.6 MiB`), `3.426 s/slot` 4T (`186.0 MiB`), `3.950 s/slot` live `--early 141696` (**`1.855 s` early, max `1.886 s`** — `0.71 s` inside WSJT-X's `2.60 s` budget);
+  - `3B` (`ORT + screener.onnx`): `10.452 s/slot` 1T (`211.6 MiB`), `3.497 s/slot` 4T (`368.6 MiB`), `3.493 s/slot` live `--early 141696` (**`1.118 s` early, max `1.241 s`** — `1.36 s` inside WSJT-X's `2.60 s` budget).
+Next: **Phase 5** — save `models/v5/{model.pt,ft8nn.onnx,screener.pt,screener.onnx,log.json}`, update defaults & docs, and run `tools/ci_smoke.py`, `wsjtx/test_sidecar.sh`, and `uv run pytest -q`.
+
 ## `models/v5` Phase 4.1 & 4.2: companion screener (`100.00%` parity) & calibration tail audit (branch `v5-model`) — done 2026-11-30
 
 Updated `tools/train_screener.py` with `--cfg v5` and distilled `runs/v5_cfg/model.pt` into `runs/v5_cfg/screener.pt` (`model.Screener(d=48, layers=1, ff=144)`, `245,712` training-recording multi-pass/early hypotheses + `v5_cfg` synthetic + `train_bank_v4.npy`, `3,000` steps, final loss `1.9534`), exported `runs/v5_cfg/screener.onnx` (`0.24 MB`, `max diff 5.34e-05`), and ran the `3B` parity check + Phase 4.2 calibration tail audit on the **8-core Apple M1**:
